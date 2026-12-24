@@ -145,6 +145,53 @@ def fertig(meldung: str) -> None:
     st.rerun()
 
 
+def zeilentitel(tabelle: str, id_wert: str, zeile: dict, namen: dict[str, dict[str, str]]) -> str:
+    """So heißt ein Datensatz in der Auswahlliste und beim Löschen."""
+    if tabelle == "angebote":
+        return f"{namen['lieferant_id'][zeile['lieferant_id']]}, {namen['artikel_id'][zeile['artikel_id']]}"
+    if tabelle == "staffelpreise":
+        return f"{namen['angebot_id'][zeile['angebot_id']]}, ab {f.zahl(zeile['ab_menge'])} Stück"
+    if tabelle == "bestellungen":
+        return (f"{id_wert}: {f.datum(zeile['bestelldatum'])}, {namen['lieferant_id'][zeile['lieferant_id']]}, "
+                f"{namen['artikel_id'][zeile['artikel_id']]}, {f.zahl(zeile['menge'])} Stück")
+    return zeile["name"]
+
+
+def eingabefeld(platz, tabelle: str, name: str, wert, key: str, namen: dict[str, dict[str, str]]):
+    """Das passende Feld zu einer Spalte: Auswahl, Datum oder Text. Rückgabe: die Eingabe."""
+    ist_id = tabelle in pflege.ID_BEZEICHNUNG and name in pflege.schluessel(tabelle)
+    titel = pflege.ID_BEZEICHNUNG[tabelle] if ist_id else pflege.BEZEICHNUNG[name]
+    hilfe = HINWEISE.get(name)
+    optionen = {"ja_nein": {1: "ja", 0: "nein"}, "waehrung": {"EUR": "EUR", "USD": "USD"}}.get(
+        TABELLEN_ART[name], None if ist_id else namen.get(name))
+    if optionen is not None:
+        return platz.selectbox(
+            titel, list(optionen), format_func=optionen.get, key=key, help=hilfe,
+            index=list(optionen).index(wert) if wert in optionen else None, placeholder="Bitte wählen",
+        )
+    if TABELLEN_ART[name] == "datum":
+        return platz.date_input(titel, date.fromisoformat(wert), format="DD.MM.YYYY", key=key,
+                                min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))
+    text = "" if wert is None else pflege.eingabetext(name, wert)
+    return platz.text_input(titel, text, key=key, help=hilfe, max_chars=80)
+
+
+def loeschen_anbieten(conn, tabelle: str, id_wert: str, zeile: dict, titel: str, runde: int) -> None:
+    """Zeigt vor dem Löschen, was alles mit verschwindet."""
+    with st.expander(f"{EINZAHL[tabelle]} löschen"):
+        abhaengig = pflege.abhaengige(conn, tabelle, id_wert)
+        if abhaengig:
+            teile = [f.anzahl(n, *pflege.ANZAHLWORTE[t]) for t, n in abhaengig.items()]
+            st.warning(f"Mit „{titel}“ werden auch gelöscht: {', '.join(teile)}.")
+        else:
+            st.write(f"„{titel}“ wird gelöscht. Es hängen keine anderen Datensätze daran.")
+        bestaetigt = st.checkbox("Ja, das alles endgültig löschen", key=f"loeschen_{tabelle}_{id_wert}_{runde}")
+        if st.button("Löschen", disabled=not bestaetigt, key=f"knopf_{tabelle}_{id_wert}_{runde}"):
+            schluessel = pflege.schluessel(tabelle)
+            datenbank.loeschen(conn, tabelle, id_wert if len(schluessel) == 1 else {s: zeile[s] for s in schluessel})
+            fertig(f"„{titel}“ gelöscht.")
+
+
 def formular(
     conn, tabelle: str, zeilen: list[dict], sichtbar: list[dict], namen: dict[str, dict[str, str]], runde: int,
 ) -> None:
@@ -152,23 +199,12 @@ def formular(
     schluessel = pflege.schluessel(tabelle)
     je_id = {pflege.kennung(tabelle, z): z for z in sichtbar}
 
-    def bezeichnung(id_wert: str) -> str:
-        if id_wert == NEU:
-            return f"Neu: {EINZAHL[tabelle]} anlegen"
-        z = je_id[id_wert]
-        if tabelle == "angebote":
-            return f"{namen['lieferant_id'][z['lieferant_id']]}, {namen['artikel_id'][z['artikel_id']]}"
-        if tabelle == "staffelpreise":
-            return f"{namen['angebot_id'][z['angebot_id']]}, ab {f.zahl(z['ab_menge'])} Stück"
-        if tabelle == "bestellungen":
-            return (f"{id_wert}: {f.datum(z['bestelldatum'])}, {namen['lieferant_id'][z['lieferant_id']]}, "
-                    f"{namen['artikel_id'][z['artikel_id']]}, {f.zahl(z['menge'])} Stück")
-        return z["name"]
-
     gestaltung.abschnitt("Anlegen und bearbeiten")
-    auswahl = st.selectbox("Was möchten Sie tun?", [NEU, *je_id], format_func=bezeichnung,
-                           key=f"auswahl_{tabelle}_{runde}",
-                           help="Zur Wahl stehen die Zeilen, die oben in der Tabelle zu sehen sind.")
+    auswahl = st.selectbox(
+        "Was möchten Sie tun?", [NEU, *je_id], key=f"auswahl_{tabelle}_{runde}",
+        format_func=lambda i: f"Neu: {EINZAHL[tabelle]} anlegen" if i == NEU else zeilentitel(tabelle, i, je_id[i], namen),
+        help="Zur Wahl stehen die Zeilen, die oben in der Tabelle zu sehen sind.",
+    )
     neu = auswahl == NEU
     if neu:
         start = STARTWERTE | ({schluessel[0]: pflege.naechste_id(tabelle, [z[schluessel[0]] for z in zeilen])}
@@ -182,23 +218,8 @@ def formular(
         for i, name in enumerate(felder):
             if i % 3 == 0:  # je Reihe neue Spalten, sonst stimmt auf dem Telefon die Reihenfolge nicht
                 spalten = st.columns(3)
-            platz, key = spalten[i % 3], f"feld_{tabelle}_{auswahl}_{name}_{runde}"
-            ist_id = tabelle in pflege.ID_BEZEICHNUNG and name in schluessel
-            titel = pflege.ID_BEZEICHNUNG[tabelle] if ist_id else pflege.BEZEICHNUNG[name]
-            wert, hilfe = start.get(name), HINWEISE.get(name)
-            optionen = {"ja_nein": {1: "ja", 0: "nein"}, "waehrung": {"EUR": "EUR", "USD": "USD"}}.get(
-                TABELLEN_ART[name], None if ist_id else namen.get(name))
-            if optionen is not None:
-                eingaben[name] = platz.selectbox(
-                    titel, list(optionen), format_func=optionen.get, key=key, help=hilfe,
-                    index=list(optionen).index(wert) if wert in optionen else None, placeholder="Bitte wählen",
-                )
-            elif TABELLEN_ART[name] == "datum":
-                eingaben[name] = platz.date_input(titel, date.fromisoformat(wert), format="DD.MM.YYYY", key=key,
-                                                  min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))
-            else:
-                text = "" if wert is None else pflege.eingabetext(name, wert)
-                eingaben[name] = platz.text_input(titel, text, key=key, help=hilfe, max_chars=80)
+            eingaben[name] = eingabefeld(spalten[i % 3], tabelle, name, start.get(name),
+                                         f"feld_{tabelle}_{auswahl}_{name}_{runde}", namen)
         gesendet = st.form_submit_button("Anlegen" if neu else "Änderungen speichern", type="primary")
 
     if gesendet:
@@ -208,20 +229,8 @@ def formular(
             gestaltung.liste(probleme)
         else:
             fertig(f"{EINZAHL[tabelle]} {'angelegt' if neu else 'gespeichert'}.")
-
     if not neu:
-        with st.expander(f"{EINZAHL[tabelle]} löschen"):
-            abhaengig = pflege.abhaengige(conn, tabelle, auswahl)
-            if abhaengig:
-                teile = [f.anzahl(n, *pflege.ANZAHLWORTE[t]) for t, n in abhaengig.items()]
-                st.warning(f"Mit „{bezeichnung(auswahl)}“ werden auch gelöscht: {', '.join(teile)}.")
-            else:
-                st.write(f"„{bezeichnung(auswahl)}“ wird gelöscht. Es hängen keine anderen Datensätze daran.")
-            bestaetigt = st.checkbox("Ja, das alles endgültig löschen", key=f"loeschen_{tabelle}_{auswahl}_{runde}")
-            if st.button("Löschen", disabled=not bestaetigt, key=f"knopf_{tabelle}_{auswahl}_{runde}"):
-                name = bezeichnung(auswahl)
-                datenbank.loeschen(conn, tabelle, auswahl if len(schluessel) == 1 else {s: start[s] for s in schluessel})
-                fertig(f"„{name}“ gelöscht.")
+        loeschen_anbieten(conn, tabelle, auswahl, start, zeilentitel(tabelle, auswahl, start, namen), runde)
 
 
 def importieren(conn, runde: int) -> None:

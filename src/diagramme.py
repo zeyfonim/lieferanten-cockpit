@@ -124,31 +124,8 @@ def _mengen_achse(fig: go.Figure, von: int, bis: int) -> None:
     )
 
 
-def preis_nach_menge(
-    angebote: list[kalk.Angebot], menge: int, kurs: float, frachtfaktor: float,
-    bereiche: list[kalk.Mengenbereich], farben: dict[str, str],
-) -> go.Figure:
-    """Einstandspreis nach Menge; gepunktet = unter der Mindestmenge des Lieferanten.
-
-    Punkte markieren die Mengen, ab denen ein anderer Lieferant am günstigsten ist.
-    Gezeichnet werden höchstens HOECHSTENS Lieferanten: zuerst die Sieger der Bereiche, dann die
-    günstigsten bei der aktuellen Menge.
-    """
-    def preis(angebot, stueck):
-        return kalk.kalkuliere(angebot, stueck, kurs, frachtfaktor).einstandspreis
-
-    if len(angebote) > HOECHSTENS:
-        sieger = {b.sieger[0].lieferant_id for b in bereiche if b.sieger}
-        angebote = sorted(angebote, key=lambda a: (a.lieferant_id not in sieger, menge < a.mindestmenge,
-                                                   preis(a, menge)))[:max(HOECHSTENS, len(sieger))]
-
-    # Der erste Bereich mit einem Sieger ist nur der Beginn der Lieferbarkeit, kein Wechsel.
-    wechsel = [b for b in bereiche if b.sieger][1:]
-    kritische_mengen = [b.von for b in wechsel]
-    von = max(1, min([100, menge] + [m // 2 for m in kritische_mengen]))
-    bis = max([5000, menge * 2] + [m * 2 for m in kritische_mengen])
-
-    fig = go.Figure()
+def _preislinien(fig: go.Figure, angebote: list[kalk.Angebot], preis, von: int, bis: int, farben: dict[str, str]) -> None:
+    """Je Lieferant eine Linie; gepunktet = unter seiner Mindestmenge."""
     for a in angebote:
         grenze = min(max(a.mindestmenge, von), bis)
         for start, ende, strich in [(von, grenze, "dot"), (grenze, bis, "solid")]:
@@ -164,6 +141,10 @@ def preis_nach_menge(
                               + (" (unter Mindestmenge)" if strich == "dot" else "")
                               + "<extra></extra>",
             )
+
+
+def _wechselpunkte(fig: go.Figure, wechsel: list[kalk.Mengenbereich], preis) -> None:
+    """Punkte an den Mengen, ab denen ein anderer Lieferant am günstigsten ist."""
     tiefer = False
     for i, bereich in enumerate(wechsel):
         hoehe = preis(bereich.sieger[0], bereich.von)
@@ -183,6 +164,10 @@ def preis_nach_menge(
             x=math.log10(bereich.von), y=hoehe, yshift=-36 if tiefer else -16, showarrow=False,
             text=f"ab {f.zahl(bereich.von)}", bgcolor="rgba(255,255,255,0.8)", borderpad=1,
         )
+
+
+def _aktuelle_menge(fig: go.Figure, menge: int, von: int, bis: int) -> None:
+    """Gestrichelte Linie mit Beschriftung, die am Rand nicht abgeschnitten wird."""
     fig.add_vline(x=menge, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
     lage = math.log(menge / von) / math.log(bis / von)  # 0 = linker Rand, 1 = rechter Rand
     fig.add_annotation(
@@ -191,13 +176,43 @@ def preis_nach_menge(
         text=f"aktuell: {f.zahl(menge)} Stück", showarrow=False, font_color=TEXT_LEISE,
     )
 
-    # Sehr kleine Mengen haben extrem hohe Preise; sie sollen das Bild nicht stauchen.
+
+def _preisspanne(angebote: list[kalk.Angebot], preis, menge: int, von: int, bis: int) -> list[float]:
+    """Sichtbarer Preisbereich. Sehr kleine Mengen haben extrem hohe Preise; sie sollen das Bild nicht stauchen."""
     unten = min(preis(a, m) for a in angebote for m in [bis, *(ab for ab, _ in a.staffeln if von <= ab <= bis)])
     oben = max(preis(a, min(max(a.mindestmenge, von), bis)) for a in angebote)
     oben = max([oben] + [preis(a, menge) for a in angebote if menge >= a.mindestmenge])
     rand = (oben - unten) * 0.08 or unten * 0.05
+    return [unten - 2 * rand, oben + rand]
+
+
+def preis_nach_menge(
+    angebote: list[kalk.Angebot], menge: int, kurs: float, frachtfaktor: float,
+    bereiche: list[kalk.Mengenbereich], farben: dict[str, str],
+) -> go.Figure:
+    """Einstandspreis nach Menge für höchstens HOECHSTENS Lieferanten.
+
+    Zuerst kommen die Sieger der Bereiche, dann die günstigsten bei der aktuellen Menge.
+    """
+    def preis(angebot, stueck):
+        return kalk.kalkuliere(angebot, stueck, kurs, frachtfaktor).einstandspreis
+
+    if len(angebote) > HOECHSTENS:
+        sieger = {b.sieger[0].lieferant_id for b in bereiche if b.sieger}
+        angebote = sorted(angebote, key=lambda a: (a.lieferant_id not in sieger, menge < a.mindestmenge,
+                                                   preis(a, menge)))[:max(HOECHSTENS, len(sieger))]
+
+    # Der erste Bereich mit einem Sieger ist nur der Beginn der Lieferbarkeit, kein Wechsel.
+    wechsel = [b for b in bereiche if b.sieger][1:]
+    von = max(1, min([100, menge] + [b.von // 2 for b in wechsel]))
+    bis = max([5000, menge * 2] + [b.von * 2 for b in wechsel])
+
+    fig = go.Figure()
+    _preislinien(fig, angebote, preis, von, bis, farben)
+    _wechselpunkte(fig, wechsel, preis)
+    _aktuelle_menge(fig, menge, von, bis)
     _mengen_achse(fig, von, bis)
-    fig.update_yaxes(range=[unten - 2 * rand, oben + rand], tickformat=",.2f", ticksuffix=" €",
+    fig.update_yaxes(range=_preisspanne(angebote, preis, menge, von, bis), tickformat=",.2f", ticksuffix=" €",
                      title="Einstandspreis je Stück")
     _stil(fig, 440, legende=True)
     fig.update_layout(margin_t=70, legend_y=1.08)
