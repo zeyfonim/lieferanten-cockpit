@@ -9,7 +9,7 @@ from pypdf import PdfReader
 
 from src import auswertung, datenbank, entscheidungsvorlage
 from src import kalkulation as kalk
-from tests.test_kalkulation import angebote_laden
+from tests.test_kalkulation import angebote_laden, kalkulieren
 
 FILTER = datenbank.bestellfilter
 
@@ -54,6 +54,64 @@ def test_einsparpotenzial_von_hand(conn):
     assert auswertung.einsparpotenzial(eine, {}, 1.15, 1).geprueft == 0
 
 
+# -------------------------------------------------------- Risiko und Empfehlung
+
+def quoten(conn):
+    return datenbank.abfrage(conn, "reklamationsquote_lieferant", FILTER()).set_index(
+        "lieferant_id")["reklamationsquote"].to_dict()
+
+
+@pytest.mark.parametrize("artikel,menge,erwartet", [
+    ("A1", 1000, (2.8050, 2.4988, 2.6648)), ("A3", 2500, (9.0537, 9.0522, 8.8826))])
+def test_kontrollwerte_risikobereinigter_preis(conn, artikel, menge, erwartet):
+    """Vom Auftraggeber vorgegeben: nicht ändern."""
+    risiko = kalk.risikopreise(kalkulieren(conn, artikel, menge), quoten(conn), 0.06)
+    assert tuple(round(risiko[i], 4) for i in ("L1", "L2", "L3")) == erwartet
+
+
+def test_kontrollwerte_qualitaetspunkte(conn):
+    assert [round(kalk.qualitaetspunkte(quoten(conn)[i]), 2) for i in ("L1", "L2", "L3")] == [5.31, 7.90, 8.65]
+    assert kalk.qualitaetspunkte(0.2) == 0
+
+
+def entscheiden(conn, artikel="A1", menge=1000, bekannte=("L1", "L2", "L3"), mit_nutzwert=True):
+    k = kalkulieren(conn, artikel, menge)
+    risiko = kalk.risikopreise(k, {i: q for i, q in quoten(conn).items() if i in bekannte}, 0.06)
+    e = kalk.entscheidung(k, risiko, kalk.nutzwertanalyse(k, kalk.STANDARD_GEWICHTE) if mit_nutzwert else [])
+    if e is None:
+        return None, None, None
+    return e, auswertung.entscheidung_text(e), " ".join(auswertung.entscheidung_gruende(e, risiko))
+
+
+def test_risiko_dreht_die_reihenfolge(conn):
+    e, text, gruende = entscheiden(conn, "A3", 2500)
+    assert text == "Abwägung nötig: für Shenzhen Connect spricht der Preis, für Nordkabel GmbH sprechen Risiko und Nutzwert."
+    l1, _, l3 = kalkulieren(conn, "A3", 2500)
+    assert e.mehrkosten(l3) == pytest.approx(l3.gesamtkosten - l1.gesamtkosten)
+    assert gruende.startswith("Nordkabel GmbH statt Shenzhen Connect kostet bei dieser Bestellung 92,75 € mehr.")
+
+
+def test_klare_empfehlung(conn):
+    e, text, gruende = entscheiden(conn, "A1", 100)
+    assert [k.angebot.lieferant_id for k in e.favoriten] == ["L3"]
+    assert text == "Klare Empfehlung: Nordkabel GmbH."
+    assert gruende == "Preis, Risiko und Nutzwert führen zum selben Lieferanten."
+
+
+def test_empfehlung_ohne_historie(conn):
+    _, text, gruende = entscheiden(conn, bekannte=())
+    assert text == "Abwägung nötig: für KabelPol spricht der Preis, für Nordkabel GmbH spricht der Nutzwert."
+    assert "176,00 € mehr" in gruende and "Das Risiko ist nicht bewertet" in gruende
+    e, text, gruende = entscheiden(conn, bekannte=("L1", "L3"))
+    assert e.kriterien["risiko"][0].angebot.lieferant_id == "L3"
+    assert "Mit KabelPol gibt es noch keine Erfahrung" in gruende
+    assert entscheiden(conn, bekannte=(), mit_nutzwert=False)[1] == "Nur nach Preis bewertet: KabelPol."
+
+
+def test_keine_entscheidung_ohne_lieferbare(conn):
+    assert entscheiden(conn, menge=5)[0] is None
+
+
 # ----------------------------------------------------------------------- PDF
 
 PDF_DATEIEN = []
@@ -63,12 +121,14 @@ def pdf(conn, angebote, menge=1000):
     k = [kalk.kalkuliere(a, menge, 1.15, 1) for a in angebote]
     n = kalk.nutzwertanalyse(k, kalk.STANDARD_GEWICHTE)
     alles = FILTER(artikel=["A1"])
+    risiko = kalk.risikopreise(k, quoten(conn), 0.06)
     risiken = auswertung.risiken(
-        k, n, datenbank.abfrage(conn, "lieferverzug_lieferant", alles),
+        k, datenbank.abfrage(conn, "lieferverzug_lieferant", alles),
         datenbank.abfrage(conn, "reklamationsquote_lieferant", alles),
         datenbank.abfrage(conn, "einkaufsvolumen_lieferant", alles), 1.15, 1)
     inhalt = entscheidungsvorlage.erstellen(
-        "USB-C-Kabel für Büro, größte Länge", menge, 1.15, 1, k, n, kalk.STANDARD_GEWICHTE, risiken, date(2026, 12, 24))
+        "USB-C-Kabel für Büro, größte Länge", menge, 1.15, 1, k, n, kalk.STANDARD_GEWICHTE,
+        risiko, 0.06, risiken, date(2026, 12, 24))
     PDF_DATEIEN.append(inhalt)
     leser = PdfReader(io.BytesIO(inhalt))
     return leser, " ".join(leser.pages[0].extract_text().split())
@@ -78,7 +138,8 @@ def test_pdf_inhalt(conn):
     leser, text = pdf(conn, angebote_laden(conn, "A1"))
     assert len(leser.pages) == 1
     for erwartet in ("KabelPol ist mit 2,47 € je Stück am günstigsten", "176,00 €", "größte Länge", "Stück",
-                     "Risiken", "Annahmen", "rund 1,33", "2,72 €", "24.12.2026"):
+                     "Abwägung nötig: für KabelPol sprechen Preis und Risiko, für Nordkabel GmbH spricht der Nutzwert.",
+                     auswertung.REGEL[1], "Einstandspreis Mit Risiko Gesamtkosten Nutzwert Lieferzeit Mindestmenge", "Risiken", "Annahmen", "rund 1,33", "2,72 €", "24.12.2026"):
         assert erwartet in text, erwartet
 
 

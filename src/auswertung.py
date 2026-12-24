@@ -37,17 +37,62 @@ def empfehlung(kalkulationen: list[kalk.Kalkulation]) -> str | None:
             f"{f.prozent(abstand)} unter {reihe[1].angebot.lieferant}.")
 
 
-def nutzwert_hinweis(kalkulationen, nutzwerte) -> str | None:
-    """Sagt, ob Preis und Nutzwert denselben Lieferanten nennen."""
-    bester = kalk.bester_nutzwert(nutzwerte)
-    if bester is None:
-        return None
-    name, punkte = bester.kalkulation.angebot.lieferant, f.zahl(bester.gesamt, 2)
-    beste_ids = {k.angebot.lieferant_id for k in kalk.guenstigste(kalkulationen)}
-    if bester.kalkulation.angebot.lieferant_id in beste_ids:
-        return f"{name} hat auch den höchsten Nutzwert: {punkte} von 10 Punkten."
-    return (f"Preis und Nutzwert führen zu verschiedenen Ergebnissen. Den höchsten Nutzwert hat {name} "
-            f"mit {punkte} von 10 Punkten, weil dort auch Lieferzeit, Qualität und Risiko zählen.")
+KRITERIEN = {"preis": "Preis", "risiko": "Risiko", "nutzwert": "Nutzwert"}
+REGEL = [
+    "Verglichen werden nur Lieferanten, die diese Menge liefern können, nach drei Kriterien: niedrigster "
+    "Einstandspreis, niedrigster risikobereinigter Preis und höchster Nutzwert.",
+    "Klare Empfehlung: Derselbe Lieferant liegt in allen Kriterien vorn.",
+    "Abwägung nötig: Die Kriterien nennen verschiedene Lieferanten. Dann steht dabei, wer wo vorn liegt und "
+    "was der zuverlässigere Lieferant bei dieser Bestellung mehr kostet.",
+    "Wer noch nie geliefert hat, kann beim Risiko nicht vorn liegen. Gibt es von keinem eine Bestellhistorie, "
+    "entfällt dieses Kriterium.",
+]
+
+
+def entscheidung_text(e: kalk.Entscheidung) -> str:
+    """Die eine Antwort: klare Empfehlung oder Abwägung."""
+    if len(e.kriterien) == 1:  # weder Bestellhistorie noch gültige Gewichte
+        return f"Nur nach Preis bewertet: {namen(k.angebot for k in e.kriterien['preis'])}."
+    if e.favoriten:
+        gleichauf = ", beide liegen gleichauf" if len(e.favoriten) == 2 else ", alle liegen gleichauf"
+        return (f"Klare Empfehlung: {namen(k.angebot for k in e.favoriten)}"
+                f"{gleichauf if len(e.favoriten) > 1 else ''}.")
+    je_sieger: dict[str, list[str]] = {}
+    for kriterium, beste in e.kriterien.items():
+        je_sieger.setdefault(namen(k.angebot for k in beste), []).append(KRITERIEN[kriterium])
+    teile = [
+        f"für {name} {'sprechen ' + _und(kriterien) if len(kriterien) > 1 else 'spricht ' + _mit_artikel(kriterien[0])}"
+        for name, kriterien in je_sieger.items()
+    ]
+    return f"Abwägung nötig: {', '.join(teile)}."
+
+
+def _mit_artikel(kriterium: str) -> str:
+    return f"{'das' if kriterium == 'Risiko' else 'der'} {kriterium}"
+
+
+def entscheidung_gruende(e: kalk.Entscheidung, risiko: dict[str, float]) -> list[str]:
+    """Kurze Sätze unter der Antwort. risiko: risikobereinigter Preis je lieferant_id."""
+    saetze = []
+    if e.favoriten and len(e.kriterien) > 1:
+        saetze.append(f"{_und([KRITERIEN[x] for x in e.kriterien])} führen zum selben Lieferanten.")
+    guenstigster = e.kriterien["preis"][0]
+    if not e.favoriten:
+        # Wer ist zuverlässiger? Zuerst der Beste nach Risiko, dann der Beste nach Nutzwert.
+        andere = {
+            k.angebot.lieferant: e.mehrkosten(k)
+            for kriterium in ("risiko", "nutzwert") for k in e.kriterien.get(kriterium, ())
+            if not kalk.gleich(k.gesamtkosten, guenstigster.gesamtkosten)
+        }
+        saetze += [
+            f"{name} statt {guenstigster.angebot.lieferant} kostet bei dieser Bestellung {f.euro(betrag)} mehr."
+            for name, betrag in andere.items()
+        ]
+    if "risiko" in e.kriterien and guenstigster.angebot.lieferant_id not in risiko:
+        saetze.append(f"Mit {guenstigster.angebot.lieferant} gibt es noch keine Erfahrung aus Bestellungen.")
+    if "risiko" not in e.kriterien:
+        saetze.append("Das Risiko ist nicht bewertet, weil es noch keine Bestellungen gibt.")
+    return saetze
 
 
 def mindestmenge_hinweise(kalkulationen: list[kalk.Kalkulation]) -> list[str]:
@@ -161,9 +206,8 @@ def artikel_ueberblick(sieger: list[list[kalk.Kalkulation]]) -> str:
 
 
 def risiken(
-    kalkulationen: list[kalk.Kalkulation], nutzwerte: list[kalk.Nutzwert],
-    verzug: pd.DataFrame, reklamation: pd.DataFrame, volumen: pd.DataFrame,
-    kurs: float, frachtfaktor: float,
+    kalkulationen: list[kalk.Kalkulation], verzug: pd.DataFrame, reklamation: pd.DataFrame,
+    volumen: pd.DataFrame, kurs: float, frachtfaktor: float,
 ) -> list[str]:
     """Worauf man bei der Empfehlung achten sollte. Die Auswertungen gelten nur für diesen Artikel."""
     reihe = kalk.rangfolge(kalkulationen)
@@ -202,10 +246,6 @@ def risiken(
     if sieger.einfuhrumsatzsteuer > 0:
         liste.append(f"Liquidität: {f.euro(sieger.einfuhrumsatzsteuer)} Einfuhrumsatzsteuer sind "
                      f"bis zum Vorsteuerabzug gebunden.")
-    bester = kalk.bester_nutzwert(nutzwerte) if nutzwerte else None
-    if bester and bester.kalkulation.angebot.lieferant_id != angebot.lieferant_id:
-        liste.append(f"Nach Nutzwert liegt {bester.kalkulation.angebot.lieferant} vorn "
-                     f"({f.zahl(bester.gesamt, 2)} von 10 Punkten).")
     return liste
 
 

@@ -35,6 +35,7 @@ class Szenario(Eingaben):
     artikel: str
     angebote: list[kalk.Angebot]
     farben: dict[str, str]
+    zinssatz: float = kalk.STANDARD_ZINSSATZ
 
     def kalkulationen(self) -> list[kalk.Kalkulation]:
         return kalkulieren(self.angebote, self)
@@ -87,6 +88,12 @@ def lieferanten_farben(conn) -> dict[str, str]:
     return diagramme.farben_je_lieferant(datenbank.farbnummern(conn))
 
 
+def reklamationsquoten(conn) -> dict[str, float]:
+    """Quote je Lieferant über alle Artikel. Wer noch nie geliefert hat, fehlt."""
+    daten = datenbank.abfrage(conn, "reklamationsquote_lieferant", datenbank.bestellfilter())
+    return daten.set_index("lieferant_id")["reklamationsquote"].to_dict()
+
+
 def artikelnamen(conn) -> dict[str, str]:
     return datenbank.abfrage(conn, "tabelle_artikel").set_index("artikel_id")["name"].to_dict()
 
@@ -106,7 +113,7 @@ def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: i
         return None
 
 
-def _eingaben_anzeigen(titel: str) -> Eingaben:
+def _eingaben_anzeigen(titel: str, mit_zins: bool = False) -> tuple[Eingaben, float]:
     with st.sidebar:
         menge_text = st.text_input(
             "Menge (Stück)", key=merken("menge", str(kalk.BASIS_MENGE)),
@@ -123,22 +130,29 @@ def _eingaben_anzeigen(titel: str) -> Eingaben:
             format_func=lambda x: f"× {f.zahl(x, 1)}", key=merken("fracht", kalk.BASIS_FRACHTFAKTOR),
             help=gestaltung.GLOSSAR["Frachtfaktor"] + " Wirkt nur auf Lieferanten außerhalb der EU.",
         )
+        zinssatz = kalk.STANDARD_ZINSSATZ * 100
+        if mit_zins:
+            zins_text = st.text_input(
+                "Zinssatz (% pro Jahr)", key=merken("zinssatz", f.zahl(zinssatz)),
+                help="Für den risikobereinigten Preis: Was kostet es, wenn Geld während der Lieferzeit gebunden ist?",
+            )
+            zinssatz = _lesen(f.zahl_lesen, zins_text, (0, 100), "Der Zinssatz", 0)
         st.caption(DEMO_HINWEIS)
-    if menge is None or kurs is None:
+    if menge is None or kurs is None or zinssatz is None:
         gestaltung.kopf(titel)
         gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie links das rot markierte Feld.")
         st.stop()
-    return Eingaben(menge, kurs, frachtfaktor)
+    return Eingaben(menge, kurs, frachtfaktor), zinssatz / 100
 
 
 def eingaben(titel: str) -> Eingaben:
     """Seitenleiste ohne Artikelwahl, für Seiten über alle Artikel."""
     with st.sidebar:
         st.subheader("Annahmen", anchor=False)
-    return _eingaben_anzeigen(titel)
+    return _eingaben_anzeigen(titel)[0]
 
 
-def szenario_waehlen(conn, titel: str) -> Szenario:
+def szenario_waehlen(conn, titel: str, mit_zins: bool = False) -> Szenario:
     """Seitenleiste mit Artikelwahl. Zeigt den Seitentitel und bricht ab, wenn Daten fehlen."""
     artikel = artikelnamen(conn)
     if not artikel:
@@ -152,7 +166,7 @@ def szenario_waehlen(conn, titel: str) -> Szenario:
             "Artikel", list(artikel), format_func=artikel.get,
             key=merken("artikel", next(iter(artikel)), erlaubt=artikel),
         )
-    werte = _eingaben_anzeigen(titel)
+    werte, zinssatz = _eingaben_anzeigen(titel, mit_zins)
     gestaltung.kopf(titel, f"{artikel[artikel_id]}, {werte.text()}")
     angebote = datenbank.angebote_laden(conn, artikel_id)
     if not angebote:
@@ -161,7 +175,7 @@ def szenario_waehlen(conn, titel: str) -> Szenario:
         st.stop()
     return Szenario(
         werte.menge, werte.kurs, werte.frachtfaktor, artikel_id, artikel[artikel_id], angebote,
-        lieferanten_farben(conn),
+        lieferanten_farben(conn), zinssatz,
     )
 
 

@@ -19,6 +19,10 @@ BASIS_FRACHTFAKTOR = 1.0
 KURS_GRENZEN = (0.1, 10.0)
 FRACHT_GRENZEN = (0.0, 5.0)
 
+# Risikobereinigter Preis: Zinssatz pro Jahr für das Geld, das während der Lieferzeit gebunden ist
+STANDARD_ZINSSATZ = 0.06
+TAGE_IM_JAHR = 365
+
 STANDARD_GEWICHTE = {"preis": 0.50, "lieferzeit": 0.20, "qualitaet": 0.20, "risiko": 0.10}
 
 
@@ -116,6 +120,21 @@ class Nutzwert:
     kalkulation: Kalkulation
     punkte: dict[str, float]
     gesamt: float
+
+
+@dataclass(frozen=True)
+class Entscheidung:
+    """Wer ist nach Preis, Risiko und Nutzwert der Beste? Mehrere je Kriterium = Gleichstand.
+
+    kriterien enthält nur, was sich bewerten lässt. favoriten: vorn in allen Kriterien,
+    leer = Abwägung nötig.
+    """
+    kriterien: dict[str, tuple[Kalkulation, ...]]
+    favoriten: tuple[Kalkulation, ...]
+
+    def mehrkosten(self, k: Kalkulation) -> float:
+        """Was kostet diese Bestellung mehr als beim günstigsten Lieferanten?"""
+        return k.gesamtkosten - self.kriterien["preis"][0].gesamtkosten
 
 
 def gleich(a: float, b: float) -> bool:
@@ -469,3 +488,52 @@ def nutzwertanalyse(
 def bester_nutzwert(nutzwerte: list[Nutzwert]) -> Nutzwert | None:
     """Höchster Nutzwert. None, wenn niemand liefern kann."""
     return max(nutzwerte, key=lambda n: n.gesamt, default=None)
+
+
+# ----------------------------------------------- Risiko und Gesamtempfehlung
+
+def risikobereinigter_preis(k: Kalkulation, reklamationsquote: float, zinssatz: float) -> float:
+    """Einstandspreis plus Zuschläge für erwartete Reklamationen und gebundenes Geld."""
+    return k.einstandspreis * (
+        1 + reklamationsquote + zinssatz * k.angebot.lieferzeit_tage / TAGE_IM_JAHR
+    )
+
+
+def risikopreise(
+    kalkulationen: list[Kalkulation], quoten: dict[str, float], zinssatz: float
+) -> dict[str, float]:
+    """Risikobereinigter Preis je lieferant_id. Lieferanten ohne Bestellhistorie fehlen."""
+    return {
+        k.angebot.lieferant_id: risikobereinigter_preis(k, quoten[k.angebot.lieferant_id], zinssatz)
+        for k in kalkulationen if k.angebot.lieferant_id in quoten
+    }
+
+
+def qualitaetspunkte(reklamationsquote: float) -> float:
+    """Vorschlag aus der Historie: 10 Punkte, minus 2 je Prozentpunkt Reklamationen."""
+    return max(0.0, MAX_PUNKTE - 2 * reklamationsquote * 100)
+
+
+def entscheidung(
+    kalkulationen: list[Kalkulation], risiko: dict[str, float], nutzwerte: list[Nutzwert]
+) -> Entscheidung | None:
+    """Führt Preis, Risiko und Nutzwert zu einer Empfehlung zusammen. None: niemand liefert.
+
+    Klar ist sie, wenn derselbe Lieferant in allen bewertbaren Kriterien vorn liegt.
+    """
+    def beste(werte: list[tuple[float, Kalkulation]]) -> tuple[Kalkulation, ...]:
+        """Alle mit dem niedrigsten Wert."""
+        tiefster = min(wert for wert, _ in werte)
+        return tuple(k for wert, k in werte if gleich(wert, tiefster))
+
+    lieferbare = rangfolge(kalkulationen)
+    if not lieferbare:
+        return None
+    kriterien = {"preis": tuple(guenstigste(kalkulationen))}
+    mit_historie = [(risiko[k.angebot.lieferant_id], k) for k in lieferbare if k.angebot.lieferant_id in risiko]
+    if mit_historie:
+        kriterien["risiko"] = beste(mit_historie)
+    if nutzwerte:
+        kriterien["nutzwert"] = beste([(-n.gesamt, n.kalkulation) for n in nutzwerte])
+    favoriten = tuple(k for k in kriterien["preis"] if all(k in vorn for vorn in kriterien.values()))
+    return Entscheidung(kriterien, favoriten)

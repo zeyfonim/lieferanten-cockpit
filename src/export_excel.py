@@ -24,14 +24,15 @@ KOPF_FUELLUNG = PatternFill("solid", fgColor="1F4E79")
 EINGABE = PatternFill("solid", fgColor="FFF8DC")
 
 # Feste Zellen auf dem Blatt „Parameter“, auf die sich alle Formeln beziehen
-MENGE, KURS, FRACHT, STEUER = (f"Parameter!$B${zeile}" for zeile in (5, 6, 7, 8))
+MENGE, KURS, FRACHT, STEUER, ZINS = (f"Parameter!$B${zeile}" for zeile in (5, 6, 7, 8, 9))
 ZEILE = {
-    "name": 10, "ist_eu": 11, "preis": 12, "waehrung": 13, "mindestmenge": 14, "skonto": 15,
-    "importfracht_fix": 16, "importfracht_je_stueck": 17, "zollsatz": 18, "abwicklung": 19,
-    "lieferzeit": 20, "qualitaet": 21, "risiko": 22,
+    "name": 11, "ist_eu": 12, "preis": 13, "waehrung": 14, "mindestmenge": 15, "skonto": 16,
+    "importfracht_fix": 17, "importfracht_je_stueck": 18, "zollsatz": 19, "abwicklung": 20,
+    "lieferzeit_tage": 21, "reklamation": 22, "lieferzeit": 23, "qualitaet": 24, "risiko": 25,
 }
-GEWICHT = {"preis": 25, "lieferzeit": 26, "qualitaet": 27, "risiko": 28}
-GEWICHT_SUMME = 29
+GEWICHT = {"preis": 28, "lieferzeit": 29, "qualitaet": 30, "risiko": 31}
+GEWICHT_SUMME = 32
+KEINE_ERFAHRUNG = "keine Erfahrung"
 
 
 def _schreibe(blatt, zeile: int, spalte: int, wert, zahlenformat: str | None = None, eingabe=False):
@@ -66,7 +67,7 @@ def _breiten(blatt, erste: int, anzahl_spalten: int):
         blatt.column_dimensions[get_column_letter(spalte)].width = 20
 
 
-def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewichte):
+def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewichte, zinssatz, quoten):
     _schreibe(blatt, 1, 1, "Parameter").font = TITEL
     _schreibe(blatt, 2, 1, "Gelbe Zellen können geändert werden, alle anderen Blätter rechnen neu. "
                            "Demodaten: Zollsätze und Preise sind erfunden.")
@@ -74,6 +75,7 @@ def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewich
         (4, "Artikel", artikel, None), (5, "Menge (Stück)", menge, ZAHL),
         (6, "Wechselkurs (1 EUR = x USD)", kurs, "0.0000"), (7, "Frachtfaktor", frachtfaktor, DEZIMAL),
         (8, "Einfuhrumsatzsteuer", kalk.EINFUHRUMSATZSTEUER, PROZENT),
+        (9, "Zinssatz pro Jahr", zinssatz, PROZENT),
     ]
     for zeile, name, wert, zahlenformat in eingaben:
         _schreibe(blatt, zeile, 1, name)
@@ -90,6 +92,9 @@ def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewich
         ("importfracht_je_stueck", "Importfracht je Stück", lambda a: a.importfracht_je_stueck, EURO),
         ("zollsatz", "Zollsatz", lambda a: a.zollsatz, PROZENT),
         ("abwicklung", "Lieferung & Abwicklung fix", lambda a: a.lieferung_abwicklung_fix, EURO),
+        ("lieferzeit_tage", "Lieferzeit (Tage)", lambda a: a.lieferzeit_tage, ZAHL),
+        ("reklamation", "Reklamationsquote (alle Artikel)",
+         lambda a: quoten.get(a.lieferant_id, KEINE_ERFAHRUNG), "0.00%"),
         ("lieferzeit", "Punkte Lieferzeit", lambda a: a.punkte_lieferzeit, DEZIMAL),
         ("qualitaet", "Punkte Qualität", lambda a: a.punkte_qualitaet, DEZIMAL),
         ("risiko", "Punkte Risiko", lambda a: a.punkte_risiko, DEZIMAL),
@@ -102,14 +107,14 @@ def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewich
             zelle.alignment = Alignment(horizontal="right")
     _kopfzeile(blatt, ZEILE["name"], len(angebote) + 1)
 
-    _schreibe(blatt, 24, 1, "Gewichte der Nutzwertanalyse")
-    _kopfzeile(blatt, 24, 2)
+    _schreibe(blatt, 27, 1, "Gewichte der Nutzwertanalyse")
+    _kopfzeile(blatt, 27, 2)
     namen = {"preis": "Preis", "lieferzeit": "Lieferzeit", "qualitaet": "Qualität", "risiko": "Risiko"}
     for kriterium, zeile in GEWICHT.items():
         _schreibe(blatt, zeile, 1, namen[kriterium])
         _schreibe(blatt, zeile, 2, gewichte[kriterium], PROZENT, eingabe=True)
     _schreibe(blatt, GEWICHT_SUMME, 1, "Summe (muss 100 % sein)")
-    _formel(blatt, GEWICHT_SUMME, 2, "=SUM(B25:B28)", PROZENT)
+    _formel(blatt, GEWICHT_SUMME, 2, f"=SUM(B{GEWICHT['preis']}:B{GEWICHT['risiko']})", PROZENT)
     _breiten(blatt, 32, len(angebote) + 1)
 
 
@@ -155,7 +160,7 @@ def _blatt_kalkulation(blatt, anzahl: int):
     namen = ["Lieferant", "Preis in EUR", "Warenwert", "Skonto-Abzug", "Importfracht", "Zollwert",
              "Zoll", "Lieferung & Abwicklung", "Gesamtkosten", "Einstandspreis je Stück",
              "Info: Einfuhrumsatzsteuer", "Lieferbar (Mindestmenge erreicht)",
-             "Einstandspreis, falls lieferbar"]
+             "Einstandspreis, falls lieferbar", "Risikobereinigter Preis", "Risikobereinigter Preis, falls lieferbar"]
     for zeile, name in enumerate(namen, start=3):
         _schreibe(blatt, zeile, 1, name)
 
@@ -177,6 +182,10 @@ def _blatt_kalkulation(blatt, anzahl: int):
             (13, f'=IF({p["ist_eu"]}="ja",0,{s}11*{STEUER})', EURO),
             (14, f'=IF({MENGE}>={p["mindestmenge"]},"ja","nein")', None),
             (15, f'=IF({s}14="ja",{s}12,"")', EURO_GENAU),
+            (16, f'=IF(ISNUMBER({p["reklamation"]}),'
+                 f'{s}12*(1+{p["reklamation"]}+{ZINS}*{p["lieferzeit_tage"]}/{kalk.TAGE_IM_JAHR}),"{KEINE_ERFAHRUNG}")',
+             EURO_GENAU),
+            (17, f'=IF(AND({s}14="ja",ISNUMBER({s}16)),{s}16,"")', EURO_GENAU),
         ]
         for zeile, formel, zahlenformat in formeln:
             _formel(blatt, zeile, spalte, formel, zahlenformat).alignment = Alignment(horizontal="right")
@@ -184,10 +193,12 @@ def _blatt_kalkulation(blatt, anzahl: int):
     for spalte in range(1, anzahl + 2):
         blatt.cell(12, spalte).font = Font(bold=True)
 
-    _schreibe(blatt, 17, 1, "Günstigster Lieferant").font = Font(bold=True)
-    bereich = f"$B$15:${letzte}$15"
-    _formel(blatt, 17, 2, f'=IF(COUNT({bereich})=0,"keiner lieferbar",'
-                          f"INDEX($B$3:${letzte}$3,MATCH(MIN({bereich}),{bereich},0)))")
+    for zeile, name, quelle, leer in [(19, "Günstigster Lieferant", 15, "keiner lieferbar"),
+                                      (20, "Günstigster mit Risiko", 17, KEINE_ERFAHRUNG)]:
+        _schreibe(blatt, zeile, 1, name).font = Font(bold=True)
+        bereich = f"$B${quelle}:${letzte}${quelle}"
+        _formel(blatt, zeile, 2, f'=IF(COUNT({bereich})=0,"{leer}",'
+                                 f"INDEX($B$3:${letzte}$3,MATCH(MIN({bereich}),{bereich},0)))")
     _breiten(blatt, 36, anzahl + 1)
 
 
@@ -239,12 +250,15 @@ def _als_bytes(mappe: Workbook) -> bytes:
 def bericht(
     artikel: str, menge: int, kurs: float, frachtfaktor: float,
     angebote: list[kalk.Angebot], gewichte: dict[str, float],
+    zinssatz: float, quoten: dict[str, float],
 ) -> bytes:
-    """Bericht zum aktuellen Vergleich. Excel rechnet selbst, wir schreiben nur Formeln."""
+    """Bericht zum aktuellen Vergleich. quoten: Reklamationsquote je lieferant_id.
+
+    Excel rechnet selbst, wir schreiben nur Formeln."""
     mappe = Workbook()
     parameter = mappe.active
     parameter.title = "Parameter"
-    _blatt_parameter(parameter, artikel, menge, kurs, frachtfaktor, angebote, gewichte)
+    _blatt_parameter(parameter, artikel, menge, kurs, frachtfaktor, angebote, gewichte, zinssatz, quoten)
     _blatt_staffelpreise(mappe.create_sheet("Staffelpreise"), angebote)
     _blatt_kalkulation(mappe.create_sheet("Kalkulation"), len(angebote))
     _blatt_nutzwert(mappe.create_sheet("Nutzwertanalyse"), len(angebote))

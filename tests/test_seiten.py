@@ -75,9 +75,32 @@ def test_vergleich_empfehlung():
     test = seite("vergleich")
     text = texte(test)
     assert "KabelPol ist mit 2,47 € je Stück am günstigsten, 6,7 % unter Nordkabel GmbH." in text
-    assert "Den höchsten Nutzwert hat Nordkabel GmbH" in text
+    assert "Abwägung nötig: für KabelPol sprechen Preis und Risiko, für Nordkabel GmbH spricht der Nutzwert." in text
+    assert "Nordkabel GmbH statt KabelPol kostet bei dieser Bestellung 176,00 € mehr." in text
+    assert "Klare Empfehlung: Derselbe Lieferant liegt in allen Kriterien vorn." in text  # die Regel
+    assert all(x in text for x in ("2,8050 €", "2,4988 €", "2,6648 €"))  # mit Risiko
     assert "517,01 €" in text
     assert len(test.get("download_button")) == 2
+
+
+def test_vergleich_klare_empfehlung():
+    assert "Klare Empfehlung: Nordkabel GmbH." in texte(seite("vergleich", wert_menge="100"))
+
+
+def test_vergleich_zinssatz():
+    assert "8,86 €" not in texte(seite("vergleich", wert_artikel="A3", wert_menge="2500"))
+    text = texte(seite("vergleich", wert_artikel="A3", wert_menge="2500", wert_zinssatz="0"))
+    assert "+ 0,0 % Zinsen" in text
+    for falsch in ("-1", "abc", "101", ""):
+        assert "Eingabe prüfen" in texte(seite("vergleich", wert_zinssatz=falsch))
+
+
+def test_vergleich_ohne_bestellhistorie():
+    with datenbank.verbindung() as conn:
+        datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
+    text = texte(seite("vergleich"))
+    assert "keine Erfahrung" in text and "Das Risiko ist nicht bewertet" in text
+    assert "keine Erfahrung" in texte(seite("nutzwertanalyse"))
 
 
 def test_vergleich_unter_mindestmenge():
@@ -234,6 +257,21 @@ def test_break_even_text(ergebnis, text):
 
 def test_nutzwertanalyse():
     assert "Nordkabel GmbH hat mit 9,37 von 10 Punkten" in texte(seite("nutzwertanalyse"))
+
+
+def test_qualitaetsvorschlag_nur_per_knopf():
+    def qualitaet():
+        with datenbank.verbindung() as conn:
+            return list(datenbank.abfrage(conn, "tabelle_lieferanten")["punkte_qualitaet"])
+
+    test = seite("nutzwertanalyse")
+    assert "2,34 % 6,00 5,31" in texte(test) and "8,65" in texte(test)
+    assert qualitaet() == [6, 8, 9]
+    knopf(test, "Vorschlag übernehmen").click().run()
+    assert qualitaet() == [5.31, 7.9, 8.65]
+    assert "sind übernommen" in texte(test) and "Vorschlag übernehmen" not in [b.label for b in test.button]
+    knopf(test, "Rückgängig machen").click().run()
+    assert qualitaet() == [6, 8, 9]
 
 
 def test_nutzwertanalyse_ohne_punkte_unter_mindestmenge():

@@ -9,6 +9,7 @@ from src.gestaltung import Spalte
 
 with datenbank.verbindung() as conn:
     szenario = oberflaeche.szenario_waehlen(conn, "Nutzwertanalyse")
+    quoten = oberflaeche.reklamationsquoten(conn)
 
 ergebnis = st.container()  # Die Antwort steht oben, braucht aber die Gewichte von weiter unten.
 
@@ -82,6 +83,44 @@ st.plotly_chart(
     ),
     width="stretch", config=diagramme.EINSTELLUNGEN,
 )
+# ------------------------------------------------- Vorschlag aus der Historie
+def qualitaet_speichern(punkte: dict[str, float], meldung: str) -> None:
+    with datenbank.verbindung() as conn:
+        datenbank.qualitaet_setzen(conn, punkte)
+    st.session_state["qualitaet_meldung"] = meldung
+
+
+gestaltung.abschnitt("Qualität aus der Bestellhistorie")
+if "qualitaet_meldung" in st.session_state:
+    st.success(st.session_state.pop("qualitaet_meldung"))
+heute = {a.lieferant_id: a.punkte_qualitaet for a in szenario.angebote}
+vorschlag = {i: round(kalk.qualitaetspunkte(quoten[i]), 2) for i in heute if i in quoten}
+gestaltung.tabelle(
+    [Spalte("Lieferant"), Spalte("Reklamationsquote", True, "Reklamationsquote"),
+     Spalte("Punkte Qualität heute", True), Spalte("Vorschlag", True)],
+    [
+        [a.lieferant, f.prozent(quoten[a.lieferant_id], 2) if a.lieferant_id in quoten else "keine Erfahrung",
+         f.zahl(a.punkte_qualitaet, 2), f.zahl(vorschlag[a.lieferant_id], 2) if a.lieferant_id in vorschlag else "–"]
+        for a in szenario.angebote
+    ],
+    farben=[szenario.farben[a.lieferant_id] for a in szenario.angebote],
+)
+st.caption("Vorschlag: 10 − 2 × Reklamationsquote in %, mindestens 0. Die Quote zählt alle Artikel eines Lieferanten. "
+           "Übernommene Punkte stehen danach in den Stammdaten und gelten für alle Artikel.")
+geaendert = {i: punkte for i, punkte in vorschlag.items() if not kalk.gleich(punkte, heute[i])}
+with st.container(horizontal=True):
+    if geaendert:
+        def uebernehmen():
+            st.session_state["qualitaet_vorher"] = {i: heute[i] for i in geaendert}
+            qualitaet_speichern(geaendert, "Die vorgeschlagenen Punkte sind übernommen.")
+
+        st.button("Vorschlag übernehmen", on_click=uebernehmen)
+    if st.session_state.get("qualitaet_vorher"):
+        def zurueck():
+            qualitaet_speichern(st.session_state.pop("qualitaet_vorher"), "Die früheren Punkte gelten wieder.")
+
+        st.button("Rückgängig machen", on_click=zurueck)
+
 with st.expander("So entstehen die Punkte"):
     gestaltung.liste([
         "Jedes Kriterium bekommt 0 bis 10 Punkte.",
@@ -91,4 +130,4 @@ with st.expander("So entstehen die Punkte"):
         "Nutzwert: Summe aus Punkte mal Gewicht.",
         "Wer die Menge nicht liefern kann, bekommt keine Punkte.",
     ])
-gestaltung.begriffe("Nutzwert", "Einstandspreis", "Mindestmenge")
+gestaltung.begriffe("Nutzwert", "Einstandspreis", "Mindestmenge", "Reklamationsquote")

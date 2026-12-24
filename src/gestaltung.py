@@ -73,6 +73,8 @@ CSS = f"""
 GLOSSAR = {
     "Einstandspreis": "Was ein Stück wirklich kostet, bis es im Lager liegt: Ware minus Skonto, "
                       "plus Fracht, Zoll und Abwicklung.",
+    "Risikobereinigter Preis": "Einstandspreis plus Zuschlag für erwartete Reklamationen und für das Geld, das "
+                               "während der Lieferzeit gebunden ist.",
     "Skonto": "Preisnachlass für schnelles Bezahlen, zum Beispiel 2 % bei Zahlung innerhalb von 10 Tagen.",
     "Zollwert": "Der Betrag, auf den der Zoll berechnet wird: Warenwert nach Skonto plus Importfracht.",
     "Mindestmenge": "Kleinste Stückzahl, die der Lieferant je Bestellung annimmt.",
@@ -86,6 +88,11 @@ GLOSSAR = {
     "Lieferverzug": "Tage zwischen zugesagtem und tatsächlichem Liefertermin.",
     "Reklamationsquote": "Reklamierte Stücke geteilt durch gelieferte Stücke.",
 }
+
+
+# Lange Wörter im Tabellenkopf: &shy; erlaubt eine Trennung, wenn der Platz nicht reicht.
+TRENNEN = {wort.replace("|", ""): wort.replace("|", "&shy;") for wort in (
+    "Einstands|preis", "Risiko|bereinigter", "Gesamt|kosten", "Mindest|menge", "Reklamations|quote")}
 
 
 def escape(text: str) -> str:
@@ -149,6 +156,8 @@ def tabelle(
     kopfzellen = []
     for s in spalten:
         text = escape(s.titel)
+        for wort, getrennt in TRENNEN.items():
+            text = text.replace(wort, getrennt)
         if s.begriff:
             text = f'<abbr title="{escape(GLOSSAR[s.begriff])}">{text}</abbr>'
         kopfzellen.append(f'<th class="{"zahl" if s.ist_zahl else ""}">{text}</th>')

@@ -8,7 +8,8 @@ from src import kalkulation as kalk
 from src.gestaltung import Spalte, Zelle
 
 with datenbank.verbindung() as conn:
-    szenario = oberflaeche.szenario_waehlen(conn, "Lieferantenvergleich")
+    szenario = oberflaeche.szenario_waehlen(conn, "Lieferantenvergleich", mit_zins=True)
+    quoten = oberflaeche.reklamationsquoten(conn)
     filter_artikel = datenbank.bestellfilter(artikel=[szenario.artikel_id])
     verzug = datenbank.abfrage(conn, "lieferverzug_lieferant", filter_artikel)
     reklamation = datenbank.abfrage(conn, "reklamationsquote_lieferant", filter_artikel)
@@ -19,26 +20,54 @@ gewichte = oberflaeche.aktuelle_gewichte()
 gewichte_ok = kalk.gewichte_gueltig(gewichte)
 nutzwerte = kalk.nutzwertanalyse(kalkulationen, gewichte) if gewichte_ok else []
 reihe = kalk.rangfolge(kalkulationen)
+risiko = kalk.risikopreise(kalkulationen, quoten, szenario.zinssatz)
+entscheidung = kalk.entscheidung(kalkulationen, risiko, nutzwerte)
+# Lieferbare zuerst, vom günstigsten zum teuersten, danach die nicht lieferbaren
+sortiert = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
+stellen = f.stellen([k.einstandspreis for k in sortiert], risiko.values())
+punkte = {n.kalkulation.angebot.lieferant_id: f.zahl(n.gesamt, 2) for n in nutzwerte}
+
+
+def risikopreis(k: kalk.Kalkulation) -> str:
+    wert = risiko.get(k.angebot.lieferant_id)
+    return "keine Erfahrung" if wert is None else f.euro(wert, stellen)
+
 
 # ---------------------------------------------------------------- Empfehlung
 if reihe:
     gestaltung.antwort(
+        auswertung.entscheidung_text(entscheidung),
         auswertung.empfehlung(kalkulationen),
+        *auswertung.entscheidung_gruende(entscheidung, risiko),
         auswertung.mehr_bestellen_text(szenario.angebote, szenario.menge, szenario.kurs, szenario.frachtfaktor),
         *auswertung.mindestmenge_hinweise(kalkulationen),
-        auswertung.nutzwert_hinweis(kalkulationen, nutzwerte),
     )
 else:
     oberflaeche.keiner_liefert(szenario.angebote)
 if not gewichte_ok:
     st.warning("Kein Nutzwert: Die Gewichte auf der Seite Nutzwertanalyse ergeben nicht 100 %.")
+if entscheidung and not entscheidung.favoriten:
+    ergebnis = {
+        "preis": lambda k: f"{f.euro(k.einstandspreis, stellen)} je Stück",
+        "risiko": lambda k: f"{risikopreis(k)} mit Risiko",
+        "nutzwert": lambda k: f"{punkte[k.angebot.lieferant_id]} von 10 Punkten",
+    }
+    gestaltung.tabelle(
+        [Spalte("Kriterium"), Spalte("Bester Lieferant"), Spalte("Ergebnis", True),
+         Spalte("Mehrkosten dieser Bestellung", True)],
+        [
+            [auswertung.KRITERIEN[name], auswertung.namen(k.angebot for k in beste), ergebnis[name](beste[0]),
+             f.euro(entscheidung.mehrkosten(beste[0]))]
+            for name, beste in entscheidung.kriterien.items()
+        ],
+        farben=[szenario.farben[beste[0].angebot.lieferant_id] for beste in entscheidung.kriterien.values()],
+        farbspalte=1,
+    )
+if entscheidung:
+    with st.expander("So entsteht die Empfehlung"):
+        gestaltung.liste(auswertung.REGEL)
 
 # ------------------------------------------------------------------- Tabelle
-punkte = {n.kalkulation.angebot.lieferant_id: f.zahl(n.gesamt, 2) for n in nutzwerte}
-# Lieferbare zuerst, vom günstigsten zum teuersten, danach die nicht lieferbaren
-sortiert = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
-stellen = f.stellen([k.einstandspreis for k in sortiert])
-
 
 def angebotspreis(k: kalk.Kalkulation) -> str | Zelle:
     text = f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}"
@@ -52,6 +81,7 @@ def angebotspreis(k: kalk.Kalkulation) -> str | Zelle:
 gestaltung.tabelle(
     [
         Spalte("Lieferant"), Spalte("Angebot", True), Spalte("Einstandspreis", True, "Einstandspreis"),
+        Spalte("Risikobereinigter Preis", True, "Risikobereinigter Preis"),
         Spalte("Gesamtkosten", True), Spalte("Nutzwert", True, "Nutzwert"), Spalte("Lieferzeit (Tage)", True),
         Spalte("Mindestmenge", True, "Mindestmenge"),
     ],
@@ -59,7 +89,7 @@ gestaltung.tabelle(
         [
             k.angebot.lieferant + ("" if k.lieferbar else " (nicht lieferbar)"),
             angebotspreis(k),
-            f.euro(k.einstandspreis, stellen), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
+            f.euro(k.einstandspreis, stellen), risikopreis(k), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
             f.zahl(k.angebot.lieferzeit_tage), f.zahl(k.angebot.mindestmenge),
         ]
         for k in sortiert
@@ -78,8 +108,8 @@ if reihe and nutzwerte:
             "Entscheidungsvorlage (PDF)",
             entscheidungsvorlage.erstellen(
                 szenario.artikel, szenario.menge, szenario.kurs, szenario.frachtfaktor,
-                kalkulationen, nutzwerte, gewichte,
-                auswertung.risiken(kalkulationen, nutzwerte, verzug, reklamation, volumen,
+                kalkulationen, nutzwerte, gewichte, risiko, szenario.zinssatz,
+                auswertung.risiken(kalkulationen, verzug, reklamation, volumen,
                                    szenario.kurs, szenario.frachtfaktor),
             ),
             file_name=f"Entscheidungsvorlage_{szenario.artikel_id}.pdf", mime="application/pdf",
@@ -89,7 +119,7 @@ if reihe and nutzwerte:
             "Bericht (Excel)",
             export_excel.bericht(
                 szenario.artikel, szenario.menge, szenario.kurs, szenario.frachtfaktor,
-                szenario.angebote, gewichte,
+                szenario.angebote, gewichte, szenario.zinssatz, quoten,
             ),
             file_name=f"Lieferantenvergleich_{szenario.artikel_id}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore",
@@ -109,6 +139,25 @@ if importe:
             for k in importe
         ])
         st.caption("Nicht im Einstandspreis enthalten, weil die Steuer bei Vorsteuerabzug zurückkommt.")
+
+with st.expander("So entsteht der risikobereinigte Preis"):
+    st.write(f"Einstandspreis × (1 + Reklamationsquote + {f.prozent(szenario.zinssatz)} Zinsen × Lieferzeit / 365). "
+             "Die Reklamationsquote stammt aus allen bisherigen Bestellungen bei diesem Lieferanten. "
+             "Der Einstandspreis selbst ändert sich nicht.")
+    zeilen = []
+    for k in sortiert:
+        quote, tage = quoten.get(k.angebot.lieferant_id), k.angebot.lieferzeit_tage
+        zeilen.append([
+            k.angebot.lieferant, f.euro(k.einstandspreis, 4),
+            "keine Erfahrung" if quote is None else f.prozent(quote, 2), f.zahl(tage),
+            f.prozent(szenario.zinssatz * tage / kalk.TAGE_IM_JAHR, 2),
+            "–" if quote is None else f.euro(risiko[k.angebot.lieferant_id], 4),
+        ])
+    gestaltung.tabelle(
+        [Spalte("Lieferant"), Spalte("Einstandspreis", True), Spalte("Reklamationsquote", True, "Reklamationsquote"),
+         Spalte("Lieferzeit (Tage)", True), Spalte("Zinszuschlag", True), Spalte("Risikobereinigter Preis", True)],
+        zeilen, farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert],
+    )
 
 with st.expander("Rechenweg Schritt für Schritt"):
     schritte = [
@@ -133,4 +182,4 @@ with st.expander("Rechenweg Schritt für Schritt"):
     )
     st.caption("Gerechnet wird ohne Rundung, gerundet wird nur die Anzeige.")
 
-gestaltung.begriffe("Einstandspreis", "Skonto", "Zollwert", "Mindestmenge", "Staffelpreis", "Nutzwert", "Einfuhrumsatzsteuer")
+gestaltung.begriffe("Einstandspreis", "Risikobereinigter Preis", "Skonto", "Zollwert", "Mindestmenge", "Staffelpreis", "Nutzwert", "Einfuhrumsatzsteuer")

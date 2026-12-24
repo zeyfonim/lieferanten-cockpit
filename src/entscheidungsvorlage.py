@@ -55,12 +55,14 @@ class _Seite(FPDF):
         return text.rstrip() + "…"
 
 
-def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float]) -> None:
-    spalten = [("Lieferant", 42), ("Angebot", 21), ("Einstandspreis", 25), ("Gesamtkosten", 27),
-               ("Nutzwert", 17), ("Lieferzeit", 18), ("Mindestmenge", 24)]
-    stellen = f.stellen([k.einstandspreis for k in kalkulationen])
+def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float],
+             risiko: dict[str, float]) -> None:
+    spalten = [("Lieferant", 34), ("Angebot", 18), ("Einstandspreis", 22), ("Mit Risiko", 23), ("Gesamtkosten", 25),
+               ("Nutzwert", 15), ("Lieferzeit", 16), ("Mindestmenge", 21)]
+    stellen = f.stellen([k.einstandspreis for k in kalkulationen], risiko.values())
     zeilen = [
         [k.angebot.lieferant, f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, stellen),
+         f.euro(risiko[k.angebot.lieferant_id], stellen) if k.angebot.lieferant_id in risiko else "keine Erfahrung",
          f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2) if k.lieferbar else "–",
          f"{f.zahl(k.angebot.lieferzeit_tage)} Tage", f.zahl(k.angebot.mindestmenge) + ("" if k.lieferbar else " *")]
         for k in kalkulationen
@@ -68,7 +70,7 @@ def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[st
     hoehe = 6 * pdf.groesse
     pdf.set_draw_color(*LINIE)
     for nummer, zeile in enumerate([[name for name, _ in spalten], *zeilen]):
-        pdf.schrift(9, fett=nummer < 2, farbe=LEISE if nummer == 0 else TEXT)  # Kopf und Empfehlung fett
+        pdf.schrift(9 if nummer else 8, fett=nummer < 2, farbe=LEISE if nummer == 0 else TEXT)  # Kopf und Empfehlung fett
         for i, (text, (_, breite)) in enumerate(zip(zeile, spalten)):
             pdf.cell(breite, hoehe, pdf.passend(text, breite - 2), border="B", align="L" if i == 0 else "R")
         pdf.ln(hoehe)
@@ -129,7 +131,7 @@ def _aufzaehlung(pdf: _Seite, saetze: list[str]) -> None:
 def erstellen(
     artikel: str, menge: int, kurs: float, frachtfaktor: float,
     kalkulationen: list[kalk.Kalkulation], nutzwerte: list[kalk.Nutzwert], gewichte: dict[str, float],
-    risiken: list[str], datum: date | None = None,
+    risiko: dict[str, float], zinssatz: float, risiken: list[str], datum: date | None = None,
 ) -> bytes:
     """Mindestens ein Lieferant muss die Menge liefern können."""
     reihe = kalk.rangfolge(kalkulationen)
@@ -138,6 +140,7 @@ def erstellen(
     alle = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
     gezeigt = alle[:MAX_LIEFERANTEN]
     punkte = {n.kalkulation.angebot.lieferant_id: n.gesamt for n in nutzwerte}
+    entscheidung = kalk.entscheidung(kalkulationen, risiko, nutzwerte)
     datum = datum or date.today()
     bereiche = [b for b in kalk.mengenbereiche([k.angebot for k in kalkulationen], kurs, frachtfaktor) if b.sieger]
     prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}
@@ -148,6 +151,8 @@ def erstellen(
         f"Wechselkurs 1 EUR = {f.kurs(kurs)} USD, Frachtfaktor {f.zahl(frachtfaktor, 1)}, "
         f"Zahlung mit Skonto, wo es angeboten wird.",
         "Einstandspreis ohne Umsatzsteuer, mit Fracht, Zoll und Abwicklung. Einfuhrumsatzsteuer nicht enthalten.",
+        f"Mit Risiko: Einstandspreis × (1 + Reklamationsquote aus allen Bestellungen beim Lieferanten + "
+        f"{f.prozent(zinssatz)} Zinsen × Lieferzeit / 365).",
         f"Nutzwert von 0 bis 10: Preis {prozent['preis']}, Lieferzeit {prozent['lieferzeit']}, "
         f"Qualität {prozent['qualitaet']}, Risiko {prozent['risiko']}.",
     ]
@@ -163,17 +168,13 @@ def erstellen(
                    f"{datum.strftime('%d.%m.%Y')}", 10, farbe=LEISE)
 
         pdf.ueberschrift("Empfehlung")
-        pdf.absatz(auswertung.empfehlung(kalkulationen), 13, fett=True)
+        pdf.absatz(auswertung.entscheidung_text(entscheidung), 13, fett=True)
         pdf.abstand(1)
-        if len(reihe) > 1 and len(kalk.guenstigste(kalkulationen)) == 1:
-            ersparnis = reihe[1].gesamtkosten - reihe[0].gesamtkosten
-            pdf.absatz(f"Bei dieser Bestellung sparen wir {f.euro(ersparnis)} gegenüber {reihe[1].angebot.lieferant}.")
-        hinweis = auswertung.nutzwert_hinweis(kalkulationen, nutzwerte)
-        if hinweis:
-            pdf.absatz(hinweis)
+        for satz in [auswertung.empfehlung(kalkulationen), *auswertung.entscheidung_gruende(entscheidung, risiko)]:
+            pdf.absatz(satz)
 
         pdf.ueberschrift("Vergleich der Lieferanten")
-        _tabelle(pdf, gezeigt, punkte)
+        _tabelle(pdf, gezeigt, punkte, risiko)
         if len(alle) > len(gezeigt):
             pdf.abstand(1)
             pdf.absatz(f"{len(alle) - len(gezeigt)} weitere Lieferanten sind hier nicht dargestellt.", 8, farbe=LEISE)
@@ -182,6 +183,8 @@ def erstellen(
         _diagramm(pdf, gezeigt)
         pdf.ueberschrift("Risiken und offene Punkte")
         _aufzaehlung(pdf, risiken)
+        pdf.ueberschrift("So entsteht die Empfehlung")
+        _aufzaehlung(pdf, auswertung.REGEL)
         pdf.ueberschrift("Annahmen")
         _aufzaehlung(pdf, annahmen)
         if pdf.get_y() <= UNTERKANTE:

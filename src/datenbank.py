@@ -165,6 +165,13 @@ def aendern(conn: sqlite3.Connection, tabelle: str, zeile: dict) -> bool:
         return conn.execute(AENDERN[tabelle], zeile).rowcount == 1
 
 
+def qualitaet_setzen(conn: sqlite3.Connection, punkte: dict[str, float]) -> None:
+    """Ändert die Qualitätspunkte der genannten Lieferanten: {lieferant_id: Punkte}"""
+    with conn:
+        conn.executemany("UPDATE lieferanten SET punkte_qualitaet = ? WHERE lieferant_id = ?",
+                         [(wert, lieferant_id) for lieferant_id, wert in punkte.items()])
+
+
 def loeschen(conn: sqlite3.Connection, tabelle: str, id_wert) -> None:
     """Löscht einen Datensatz samt abhängigen Datensätzen in einer Transaktion.
 
