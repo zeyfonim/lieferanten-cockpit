@@ -80,7 +80,7 @@ def filter_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str,
     """Suche und Filter über der Tabelle. Rückgabe: die passenden Zeilen."""
     felder = ["suche"] + [s for s in ("lieferant_id", "artikel_id") if s in TABELLEN[tabelle]]
     mit_datum = tabelle == "bestellungen"
-    platz = iter(st.columns([3] + [3] * (len(felder) - 1) + [2] * 2 * mit_datum))
+    platz = iter(st.columns([5] * len(felder) + [6] * 2 * mit_datum))
     suche = next(platz).text_input("Suche", key=oberflaeche.merken(f"suche_{tabelle}", ""), max_chars=80,
                                    placeholder="Name, ID, Land …" if tabelle == "lieferanten" else "Text oder Zahl")
     auswahl = {}

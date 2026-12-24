@@ -4,7 +4,7 @@ import logging
 
 import streamlit as st
 
-from src import gestaltung
+from src import demo, gestaltung
 
 st.set_page_config(page_title="Lieferanten-Cockpit", layout="wide")
 gestaltung.einrichten()
@@ -17,6 +17,8 @@ seite = st.navigation([
     st.Page("pages/einkaufsanalyse.py", title="Einkaufsanalyse"),
     st.Page("pages/daten.py", title="Daten"),
 ])
+if demo.aktiv():
+    gestaltung.marke("Demodaten", demo.HINWEIS)
 try:
     seite.run()
 except Exception:

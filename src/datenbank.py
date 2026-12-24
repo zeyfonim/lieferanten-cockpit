@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src import demodaten
+from src import demo, demodaten
 from src.kalkulation import Angebot
 
 PROJEKT = Path(__file__).resolve().parent.parent
@@ -103,8 +103,11 @@ LEEREN = {
 
 @contextmanager
 def verbindung(pfad: Path | str | None = None):
-    """Öffnet die Datenbank, legt sie beim ersten Start an und schließt sie am Ende."""
-    pfad = pfad or DB_PFAD
+    """Öffnet die Datenbank, legt sie beim ersten Start an und schließt sie am Ende.
+
+    Ohne pfad: die eigene Datenbank oder in der Online-Demo die des Besuchers.
+    """
+    pfad = pfad or (demo.pfad() if demo.aktiv() else DB_PFAD)
     if pfad != ":memory:":
         Path(pfad).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(pfad)
