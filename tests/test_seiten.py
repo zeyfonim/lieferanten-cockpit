@@ -86,3 +86,32 @@ def test_einkaufsanalyse_ohne_bestellungen():
     with datenbank.verbindung() as conn:
         datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
     assert "noch keine Bestellungen" in texte(seite("einkaufsanalyse"))
+
+
+def test_daten_import_und_zuruecksetzen():
+    test = seite("daten")
+    assert len(test.dataframe) == 4
+
+    inhalt = (
+        "angebot_id;lieferant_id;artikel_id;preis;waehrung;mindestmenge\nP1;L2;A1;9,99;EUR;1\n"
+    ).encode()
+    test.file_uploader[0].upload("angebote.csv", inhalt, "text/csv").run()
+    test.selectbox[0].select("angebote").run()
+    assert not test.exception
+    knopf = next(b for b in test.button if b.label == "Jetzt importieren")
+    knopf.click().run()
+    assert not test.exception
+    assert "Import abgeschlossen" in test.success[0].value
+    with datenbank.verbindung() as conn:
+        assert list(datenbank.abfrage(conn, "tabelle_angebote")["preis"]) == [9.99]
+
+    next(b for b in test.button if b.label == "Ja, Demodaten laden").click().run()
+    assert "wiederhergestellt" in test.success[0].value
+    with datenbank.verbindung() as conn:
+        assert len(datenbank.abfrage(conn, "tabelle_angebote")) == 9
+
+
+def test_daten_zeigt_importfehler():
+    test = seite("daten")
+    test.file_uploader[0].upload("kaputt.xlsx", b"kein Excel", "application/octet-stream").run()
+    assert "keine lesbare Excel-Datei" in test.error[0].value

@@ -3,7 +3,7 @@
 import pandas as pd
 import streamlit as st
 
-from src import datenbank, diagramme
+from src import datenbank, diagramme, export_excel
 from src import format_de as f
 from src import kalkulation as kalk
 from src import oberflaeche
@@ -117,4 +117,17 @@ with st.expander("Rechenweg Schritt für Schritt"):
             for schritt, formel, feld, stellen in schritte
         ]),
         hide_index=True, width="stretch",
+    )
+
+# ------------------------------------------------------------------- Export
+if nutzwerte is not None:
+    st.download_button(
+        "Bericht als Excel-Datei herunterladen",
+        export_excel.bericht(
+            szenario.artikel, szenario.menge, szenario.kurs, szenario.frachtfaktor,
+            szenario.angebote, gewichte,
+        ),
+        file_name=f"Lieferantenvergleich_{szenario.artikel_id}.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        help="Mit Formeln: Wenn Sie in Excel die Menge ändern, rechnet die Datei neu.",
     )
