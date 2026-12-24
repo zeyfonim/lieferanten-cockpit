@@ -463,6 +463,24 @@ def sammel_unmoeglich(ergebnis: sammel.AllesBeiEinem, artikel: dict[str, str]) -
     return "; ".join(teile)
 
 
+def sammel_zuverlaessigkeit(
+    beste: sammel.Verteilung, verzug: pd.DataFrame, reklamation: pd.DataFrame
+) -> list[list[str]]:
+    """Zeilen (Lieferant, Lieferzeit, Verzug, Reklamationsquote) für jeden Lieferanten der besten Verteilung."""
+    tage = verzug.set_index("lieferant_id")["verzug_durchschnitt"]
+    quoten = reklamation.set_index("lieferant_id")["reklamationsquote"]
+    return [
+        [lf.lieferant, f"{f.zahl(lf.positionen[0].angebot.lieferzeit_tage)} Tage",
+         *((f"{f.zahl(tage[lf.lieferant_id], 1)} Tage", f.prozent(quoten[lf.lieferant_id]))
+           if lf.lieferant_id in tage else ("keine Historie", "keine Historie"))]
+        for lf in beste.lieferungen
+    ]
+
+
+SAMMEL_ZUVERLAESSIGKEIT = (
+    "Verzug und Reklamationen sind Durchschnitte aus allen bisherigen Bestellungen beim Lieferanten. "
+    "Sie ändern die Verteilung nicht, denn verglichen werden nur die Kosten."
+)
 SAMMEL_REGEL = [
     "Fixe Importfracht sowie Lieferung & Abwicklung zahlen Sie je Lieferant nur einmal, egal wie viele Artikel er liefert.",
     "Die fixe Importfracht wird nach dem Warenwert nach Skonto auf die Artikel verteilt, weil jeder Artikel einen "

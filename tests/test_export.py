@@ -10,7 +10,8 @@ import openpyxl
 import pypdf
 import pytest
 
-from src import export_excel
+from src import auswertung, datenbank, export_excel
+from src import format_de as f
 from src import kalkulation as kalk
 from src import sammelbericht, sammelbestellung
 from tests.test_kalkulation import KONTROLLWERTE, angebote_laden
@@ -102,6 +103,11 @@ def sammelbestellung_rechnen(conn, mengen, kurs, fracht):
             sammelbestellung.alles_bei_einem(angebote, mengen, kurs, fracht))
 
 
+def zuverlaessigkeit(conn, beste):
+    return auswertung.sammel_zuverlaessigkeit(beste, *(datenbank.abfrage(conn, name, datenbank.bestellfilter())
+                                              for name in ("lieferverzug_lieferant", "reklamationsquote_lieferant")))
+
+
 ARTIKEL = {"A1": "=Kabel", "A2": "Hub", "A3": "Ladegerät"}
 
 
@@ -136,26 +142,43 @@ def test_sammelbericht_pdf_mit_chinesischen_namen(conn):
                 for i in artikel}
     beste = sammelbestellung.beste_verteilung(angebote, mengen, 1.15, 1)
     alternativen = sammelbestellung.alles_bei_einem(angebote, mengen, 1.15, 1)
-    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, alternativen)
+    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, alternativen, zuverlaessigkeit(conn, beste))
     text = " ".join(pypdf.PdfReader(io.BytesIO(inhalt)).pages[0].extract_text().split())
     assert all(x in text for x in ("Alles bei 深圳连接", "Hub 集线器 深圳连接 1.000", "☐☐☐"))
+
+
+def test_sammelbericht_zuverlaessigkeit(conn):
+    """Von Hand aus den Bestellungen gerechnet. Ohne Bestellungen steht das ausdrücklich da."""
+    mengen = {"A1": 300, "A2": 200, "A3": 300}
+    beste = sammelbestellung_rechnen(conn, mengen, 1.15, 1)[0]
+    erwartet = []
+    for lf in beste.lieferungen:
+        verzug, menge, mangel, anzahl = conn.execute(
+            "SELECT SUM(verzug_tage), SUM(menge), SUM(reklamation_stueck), COUNT(*) FROM bestellungen WHERE lieferant_id = ?",
+            [lf.lieferant_id]).fetchone()
+        erwartet.append([lf.lieferant, f"{lf.positionen[0].angebot.lieferzeit_tage} Tage",
+                         f"{f.zahl(verzug / anzahl, 1)} Tage", f.prozent(mangel / menge)])
+    assert zuverlaessigkeit(conn, beste) == erwartet
+    datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
+    assert all(z[2:] == ["keine Historie"] * 2 for z in zuverlaessigkeit(conn, beste))
 
 
 def test_sammelbericht_pdf(conn):
     mengen = {"A1": 300, "A2": 200, "A3": 300}
     beste, einzelne, alternativen = sammelbestellung_rechnen(conn, mengen, 1.15, 1)
     summe = sum(k.gesamtkosten for k in einzelne.values())
-    inhalt = sammelbericht.erstellen(ARTIKEL, mengen, 1.15, 1, beste, summe, alternativen)
+    inhalt = sammelbericht.erstellen(ARTIKEL, mengen, 1.15, 1, beste, summe, alternativen, zuverlaessigkeit(conn, beste))
     seiten = pypdf.PdfReader(io.BytesIO(inhalt)).pages
     text = " ".join(seiten[0].extract_text().split())
     assert len(seiten) == 1
-    assert all(x in text for x in ("6.311,00", "6.399,80", "88,80", "nicht möglich", "Mindestmenge 500"))
+    assert all(x in text for x in ("6.311,00", "6.399,80", "88,80", "nicht möglich", "Mindestmenge 500", "Sie ändern die Verteilung nicht"))
+    assert all(" ".join(z) in text for z in zuverlaessigkeit(conn, beste))
     # Viele Artikel: mehrere Seiten, nichts fehlt
     namen = {f"X{n}": f"Artikel {n}" for n in range(80)}
     angebot = angebote_laden(conn, "A1")[1]
     mengen = dict.fromkeys(namen, 1000)
     beste = sammelbestellung.verteilen(dict.fromkeys(namen, angebot), mengen, 1.15, 1)
-    inhalt = sammelbericht.erstellen(namen, mengen, 1.15, 1, beste, beste.gesamtkosten, [])
+    inhalt = sammelbericht.erstellen(namen, mengen, 1.15, 1, beste, beste.gesamtkosten, [], zuverlaessigkeit(conn, beste))
     text = " ".join(s.extract_text() for s in pypdf.PdfReader(io.BytesIO(inhalt)).pages)
     assert all(name in text for name in namen.values())
 

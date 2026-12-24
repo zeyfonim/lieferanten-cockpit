@@ -564,6 +564,15 @@ def test_sammelbestellung_eingaben(zustand, meldung):
     assert not test.get("download_button")
 
 
+def test_sammelbestellung_ohne_bestellhistorie():
+    test = seite("sammelbestellung")
+    assert "Sie ändern die Verteilung nicht" in " ".join(c.value for c in test.caption)
+    assert "keine Historie" not in texte(test)
+    with datenbank.verbindung() as conn:
+        datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
+    assert "keine Historie" in texte(seite("sammelbestellung"))
+
+
 def test_sammelbestellung_zu_viele_varianten():
     with datenbank.verbindung() as conn:
         for n in range(4, 15):

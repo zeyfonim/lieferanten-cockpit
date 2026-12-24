@@ -15,6 +15,8 @@ with datenbank.verbindung() as conn:
     artikel = oberflaeche.artikelnamen(conn)
     alle_angebote = {i: datenbank.angebote_laden(conn, i) for i in artikel}
     farben = oberflaeche.lieferanten_farben(conn)
+    verzug, reklamation = (datenbank.abfrage(conn, name, datenbank.bestellfilter())
+                           for name in ("lieferverzug_lieferant", "reklamationsquote_lieferant"))
 
 gestaltung.kopf(TITEL, f"Annahmen: {werte.text()}")
 if not artikel:
@@ -72,12 +74,19 @@ beste = sammel.beste_verteilung(angebote, mengen, werte.kurs, werte.frachtfaktor
 einzelne = sammel.einzeln(angebote, mengen, werte.kurs, werte.frachtfaktor)
 summe_einzeln = sum(k.gesamtkosten for k in einzelne.values())
 alternativen = sammel.alles_bei_einem(angebote, mengen, werte.kurs, werte.frachtfaktor)
+zuverlaessigkeit = auswertung.sammel_zuverlaessigkeit(beste, verzug, reklamation)
 with antwort:
     gestaltung.antwort(
         auswertung.sammel_titel(beste, summe_einzeln, artikel),
         f"Geprüft: {f.anzahl(varianten, 'mögliche Verteilung', 'mögliche Verteilungen')}."
         + (" Weitere Verteilungen kosten genauso viel." if beste.gleich_gute else ""),
     )
+    gestaltung.tabelle(
+        [Spalte("Lieferant"), Spalte("Lieferzeit", True), Spalte("Verzug im Schnitt", True, "Lieferverzug"),
+         Spalte("Reklamationen", True, "Reklamationsquote")],
+        zuverlaessigkeit, farben=[farben[lf.lieferant_id] for lf in beste.lieferungen],
+    )
+    st.caption(auswertung.SAMMEL_ZUVERLAESSIGKEIT)
 
 # ----------------------------------------------------------------- Vergleich
 gestaltung.abschnitt("Varianten im Vergleich")
@@ -108,11 +117,10 @@ gestaltung.tabelle(
 gestaltung.abschnitt("Kosten je Lieferant")
 gestaltung.tabelle(
     [Spalte("Lieferant"), Spalte("Ware nach Skonto", True, neben=True), Spalte("Importfracht", True, neben=True),
-     Spalte("Zoll", True, neben=True), Spalte("Lieferung & Abwicklung", True, neben=True), Spalte("Gesamtkosten", True),
-     Spalte("Lieferzeit (Tage)", True)],
+     Spalte("Zoll", True, neben=True), Spalte("Lieferung & Abwicklung", True, neben=True), Spalte("Gesamtkosten", True)],
     [
         [lf.lieferant, f.euro(lf.ware), f.euro(lf.importfracht), f.euro(lf.zoll), f.euro(lf.abwicklung),
-         f.euro(lf.gesamtkosten), f.zahl(lf.positionen[0].angebot.lieferzeit_tage)]
+         f.euro(lf.gesamtkosten)]
         for lf in beste.lieferungen
     ],
     farben=[farben[lf.lieferant_id] for lf in beste.lieferungen],
@@ -122,7 +130,8 @@ gestaltung.tabelle(
 with st.container(horizontal=True):
     st.download_button(
         "Bericht (PDF)",
-        sammelbericht.erstellen(artikel, mengen, werte.kurs, werte.frachtfaktor, beste, summe_einzeln, alternativen),
+        sammelbericht.erstellen(artikel, mengen, werte.kurs, werte.frachtfaktor, beste, summe_einzeln, alternativen,
+                                zuverlaessigkeit),
         file_name="Sammelbestellung.pdf", mime="application/pdf", type="primary", on_click="ignore",
     )
     st.download_button(
@@ -144,4 +153,4 @@ with st.expander("Jeder Artikel einzeln bestellt"):
     )
 with st.expander("So wird gerechnet"):
     gestaltung.liste(auswertung.SAMMEL_REGEL)
-gestaltung.begriffe("Sammelbestellung", "Skonto", "Mindestmenge", "Staffelpreis", "Frachtfaktor")
+gestaltung.begriffe("Sammelbestellung", "Skonto", "Mindestmenge", "Staffelpreis", "Frachtfaktor", "Lieferverzug", "Reklamationsquote")
