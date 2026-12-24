@@ -4,7 +4,7 @@ Eine lokale Web-App, die Lieferanten nach dem tatsächlichen Einstandspreis verg
 
 > **Demodaten:** Alle Lieferanten, Preise, Zollsätze und Bestellungen in diesem Projekt sind erfunden.
 
-![Seite Vergleich](docs/screenshot_vergleich.jpg)
+![Seite Übersicht](docs/bilder/uebersicht_1440.jpg)
 
 ## Problem
 
@@ -20,15 +20,26 @@ Die App beantwortet drei Fragen:
 
 | Seite | Inhalt |
 |---|---|
-| Vergleich | Empfehlung mit Begründung, Kostenaufbau, Rechenweg, Excel-Bericht |
-| Szenarien | Einstandspreis nach Menge, Break-even, Vergleich mit dem Basisszenario |
+| Übersicht | Kennzahlen des Einkaufs, bester Lieferant je Artikel, Auffälligkeiten in den Bestellungen |
+| Vergleich | Empfehlung mit Begründung, Kostenaufbau, Rechenweg, Entscheidungsvorlage als PDF, Bericht als Excel |
+| Szenarien | Günstigster Lieferant je Mengenbereich, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, Szenarien speichern und bis zu drei vergleichen |
 | Nutzwertanalyse | Preis, Lieferzeit, Qualität und Risiko mit eigenen Gewichten |
-| Einkaufsanalyse | Volumen, Lieferverzug und Reklamationen aus der Bestellhistorie, jeweils mit SQL |
-| Daten | Tabellen ansehen, Vorlage laden, Excel oder CSV importieren, zurücksetzen |
+| Einkaufsanalyse | Volumen, Anteile, Lieferverzug und Reklamationen mit Filtern nach Zeitraum, Lieferant und Artikel, jeweils mit SQL |
+| Daten | Lieferanten, Artikel und Angebote anlegen, ändern und löschen, Excel oder CSV importieren, zurücksetzen |
+
+![Seite Vergleich](docs/bilder/vergleich_1440.jpg)
+
+![Seite Szenarien](docs/bilder/szenarien_1440.jpg)
+
+Bilder aller Seiten in zwei Breiten liegen in [docs/bilder](docs/bilder), der Stand von Version 1 in [docs/bilder/vorher](docs/bilder/vorher).
 
 ## Starten
 
-Voraussetzung: Python 3.12 oder neuer. Die Befehle werden im Projektordner ausgeführt.
+Voraussetzung: Python 3.12 oder neuer.
+
+**Mac:** `start.command` doppelt anklicken. Beim ersten Start werden die Pakete installiert, dafür ist Internet nötig. Blockiert macOS eine heruntergeladene Datei, hilft Rechtsklick und „Öffnen“.
+
+**Terminal:** Die Befehle werden im Projektordner ausgeführt.
 
 ```bash
 python3 -m venv .venv
@@ -49,8 +60,9 @@ Ein Test rechnet den Excel-Bericht mit LibreOffice nach. Ohne LibreOffice wird e
 ## Architektur
 
 ```
-Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulation.py ─> pages/ ─> Diagramm
-              (prüfen)         (schema.sql)                       (Formeln)     └> export_excel.py ─> Bericht
+Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulation.py ─> auswertung.py ─> pages/
+Formular ──> pflege.py ─────┘  (schema.sql)                       (Formeln)          (Aussagen)       ├> export_excel.py
+              (prüfen)                                                                                └> entscheidungsvorlage.py
 ```
 
 | Datei | Aufgabe |
@@ -58,7 +70,11 @@ Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulat
 | `app.py` | Start und Navigation |
 | `pages/` | Seiten, ohne Geschäftslogik |
 | `src/kalkulation.py` | alle Formeln als reine Funktionen |
+| `src/auswertung.py` | Aussagen in Textform, aus den Daten berechnet |
 | `src/datenbank.py` | Verbindung, Abfragen, Transaktion |
+| `src/pflege.py` | Formulare prüfen und speichern, mit den Regeln des Imports |
+| `src/entscheidungsvorlage.py` | PDF auf einer Seite |
+| `src/gestaltung.py` | Tabellen, Karten, Glossar, CSS |
 | `src/import_excel.py`, `src/export_excel.py` | Import mit Prüfung, Bericht mit Formeln |
 | `data/demodaten.xlsx` | Quelle der Demodaten (Blätter Lieferanten, Artikel, Angebote, Bestellungen) |
 | `src/demodaten.py` | liest diese Blätter und ordnet die Spalten der Datenbank zu |
@@ -66,13 +82,18 @@ Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulat
 | `sql/schema.sql`, `sql/abfragen/` | Tabellen und Abfragen, eine Geschäftsfrage pro Datei |
 | `tests/` | Kontrollwerte, SQL, Import, Export, Seiten |
 
-Python, Streamlit, Plotly, pandas, openpyxl, SQLite ohne ORM, pytest.
+Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, SQLite ohne ORM, pytest. Die Schrift Source Sans im PDF steht unter der SIL Open Font License (`assets/schriften/LICENSE.txt`).
 
 ## Einschränkungen
 
 - Die Zollsätze sind erfunden. Echte Sätze hängen von der Zolltarifnummer und dem Ursprungsland ab.
 - Skonto ist vereinfacht: Es wird immer gezogen und mindert auch den Zollwert.
 - Der Wechselkurs wird von Hand eingegeben.
+- Angebote gibt es nur in EUR und USD und ohne Staffelpreise.
+- Kipppunkte gelten, wenn sich nur eine Größe ändert. Geprüft wird der Kurs von 0,1 bis 10 und der Frachtfaktor von 0 bis 5.
+- Die mögliche Einsparung rechnet alte Bestellungen mit heutigen Angeboten. Sie ist ein Hinweis, keine Abrechnung.
+- Bestellungen kommen nur über den Import, dafür gibt es kein Formular.
+- Das PDF zeigt höchstens sechs Lieferanten.
 - Die Einfuhrumsatzsteuer ist vereinfacht als 19 % der Gesamtkosten berechnet und setzt Vorsteuerabzug voraus.
 - Nicht enthalten sind Lagerkosten, Kapitalbindung und Kosten durch Reklamationen.
 - Die App ist für eine Person auf einem Rechner gedacht und hat keine Anmeldung.
