@@ -117,11 +117,11 @@ def test_keine_entscheidung_ohne_lieferbare(conn):
 PDF_DATEIEN = []
 
 
-def pdf(conn, angebote, menge=1000):
+def pdf(conn, angebote, menge=1000, mit_historie=True):
     k = [kalk.kalkuliere(a, menge, 1.15, 1) for a in angebote]
     n = kalk.nutzwertanalyse(k, kalk.STANDARD_GEWICHTE)
     alles = FILTER(artikel=["A1"])
-    risiko = kalk.risikopreise(k, quoten(conn), 0.06)
+    risiko = kalk.risikopreise(k, quoten(conn) if mit_historie else {}, 0.06)
     risiken = auswertung.risiken(
         k, datenbank.abfrage(conn, "lieferverzug_lieferant", alles),
         datenbank.abfrage(conn, "reklamationsquote_lieferant", alles),
@@ -150,6 +150,22 @@ def test_pdf_bleibt_bei_vielen_lieferanten_eine_seite(conn):
     leser, text = pdf(conn, viele)
     assert len(leser.pages) == 1
     assert "6 weitere Lieferanten" in text
+
+
+def test_pdf_mit_chinesischem_namen(conn):
+    """Unbekannte Zeichen fielen früher ohne Hinweis weg."""
+    l1, *andere = angebote_laden(conn, "A1")
+    for name, erwartet in [("深圳连接", "深圳连接"), ("ทอง 深圳", "☐☐☐ 深圳"), ("u\u0308ber\u200b", "über")]:
+        angebote = [replace(l1, lieferant=name), *andere]
+        leser, text = pdf(conn, angebote)
+        assert len(leser.pages) == 1
+        assert f"{erwartet} 2,10 USD" in text  # in der Tabelle
+        assert text.count(erwartet) >= 3  # auch im Diagramm und bei den Risiken
+    assert len(PDF_DATEIEN[-3]) < 60_000  # nur die benutzten Zeichen kommen in die Datei
+
+
+def test_pdf_ohne_bestellhistorie(conn):
+    assert pdf(conn, angebote_laden(conn, "A1"), mit_historie=False)[1].count("keine Erfahrung") == 3
 
 
 def test_pdf_ohne_empfehlung(conn):

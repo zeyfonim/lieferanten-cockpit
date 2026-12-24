@@ -1,5 +1,6 @@
 """Entscheidungsvorlage als PDF: genau eine Seite für die Geschäftsführung."""
 
+import unicodedata
 from datetime import UTC, date, datetime, time
 from pathlib import Path
 
@@ -15,6 +16,7 @@ RAND = 18
 BREITE = 210 - 2 * RAND
 UNTERKANTE = 297 - 14
 MAX_LIEFERANTEN = 6
+ERSATZZEICHEN = "☐"  # steht für jedes Zeichen, das in beiden Schriften fehlt
 AKZENT, TEXT, LEISE, LINIE = (31, 78, 121), (28, 36, 48), (91, 101, 115), (200, 206, 213)
 
 
@@ -29,6 +31,28 @@ class Seite(FPDF):
         self.set_margins(RAND, 16, RAND)
         self.set_auto_page_break(False)  # die Entscheidungsvorlage soll genau eine Seite haben
         self.add_page()
+
+    def normalize_text(self, text: str) -> str:
+        """fpdf2 ruft das vor jeder Ausgabe auf. So verschwindet kein Zeichen unbemerkt.
+
+        Die zweite Schrift für Chinesisch, Japanisch und Koreanisch ist groß und wird nur bei Bedarf geladen.
+        """
+        text = unicodedata.normalize("NFC", text)
+        vorhanden = self.fonts["source"].cmap
+        if all(z == "\n" or ord(z) in vorhanden for z in text):
+            return text
+        if "ersatz" not in self.fonts:
+            self.add_font("Ersatz", "", SCHRIFTEN / "DroidSansFallback.ttf")
+            self.set_fallback_fonts(["Ersatz"], exact_match=False)  # sie hat keinen fetten Schnitt
+        zeichen = []
+        for z in text:
+            if z == "\n" or ord(z) in vorhanden or ord(z) in self.fonts["ersatz"].cmap:
+                zeichen.append(z)
+            elif z.isspace():
+                zeichen.append(" ")
+            elif unicodedata.category(z) != "Cf" and not "\ufe00" <= z <= "\ufe0f":  # diese sind immer unsichtbar
+                zeichen.append(ERSATZZEICHEN)
+        return "".join(zeichen)
 
     def schrift(self, punkt: float, fett: bool = False, farbe=TEXT) -> None:
         self.set_font("Source", "B" if fett else "", punkt * self.groesse)
@@ -57,7 +81,7 @@ class Seite(FPDF):
 
 def _tabelle(pdf: Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float],
              risiko: dict[str, float]) -> None:
-    spalten = [("Lieferant", 34), ("Angebot", 18), ("Einstandspreis", 22), ("Mit Risiko", 23), ("Gesamtkosten", 25),
+    spalten = [("Lieferant", 31), ("Angebot", 18), ("Einstandspreis", 22), ("Mit Risiko", 26), ("Gesamtkosten", 25),
                ("Nutzwert", 15), ("Lieferzeit", 16), ("Mindestmenge", 21)]
     stellen = f.stellen([k.einstandspreis for k in kalkulationen], risiko.values())
     zeilen = [

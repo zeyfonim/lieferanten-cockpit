@@ -3,6 +3,7 @@
 import io
 import shutil
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import openpyxl
@@ -126,6 +127,18 @@ def test_sammelbericht_rechnet_wie_die_app(conn, tmp_path):
     blatt = neu["zwei"]["Vergleich"]
     assert [blatt["B5"].value, blatt["B6"].value] == pytest.approx([6311.00, 6399.80])
     assert "Mindestmenge 500 bei =Kabel" in blatt["D9"].value
+
+
+def test_sammelbericht_pdf_mit_chinesischen_namen(conn):
+    artikel = ARTIKEL | {"A2": "Hub 集线器", "A3": "ทอง"}
+    mengen = dict.fromkeys(artikel, 1000)
+    angebote = {i: [replace(a, lieferant="深圳连接") if a.lieferant_id == "L1" else a for a in angebote_laden(conn, i)]
+                for i in artikel}
+    beste = sammelbestellung.beste_verteilung(angebote, mengen, 1.15, 1)
+    alternativen = sammelbestellung.alles_bei_einem(angebote, mengen, 1.15, 1)
+    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, alternativen)
+    text = " ".join(pypdf.PdfReader(io.BytesIO(inhalt)).pages[0].extract_text().split())
+    assert all(x in text for x in ("Alles bei 深圳连接", "Hub 集线器 深圳连接 1.000", "☐☐☐"))
 
 
 def test_sammelbericht_pdf(conn):
