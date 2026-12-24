@@ -8,6 +8,7 @@ import pandas as pd
 
 from src import format_de as f
 from src import kalkulation as kalk
+from src import sammelbestellung as sammel
 
 
 def _und(liste: list[str]) -> str:
@@ -17,6 +18,11 @@ def _und(liste: list[str]) -> str:
 
 def namen(angebote) -> str:
     return _und([a.lieferant for a in angebote])
+
+
+def angebotspreis(k: kalk.Kalkulation) -> str:
+    """Preis laut Angebot in seiner Währung, zum Beispiel '2,10 USD'"""
+    return f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}"
 
 
 # ----------------------------------------------------------------- Empfehlung
@@ -351,3 +357,57 @@ def einsparung_text(e: Einsparung) -> str | None:
         return "Alle Bestellungen gingen an den Lieferanten, der nach heutigen Angeboten der günstigste ist."
     return (f"Bei {f.zahl(e.teurer)} von {f.anzahl(e.geprueft, 'Bestellung', 'Bestellungen')} wäre nach heutigen "
             f"Angeboten ein anderer Lieferant günstiger gewesen, zusammen um {f.euro(e.betrag, 0)}.")
+
+
+# ----------------------------------------------------------- Sammelbestellung
+
+def sammel_titel(beste: sammel.Verteilung, einzeln: float, artikel: dict[str, str]) -> str:
+    """Die beste Verteilung in einem Satz, mit dem Unterschied zu einzelnen Bestellungen."""
+    lieferungen = beste.lieferungen
+    if len(lieferungen) == 1:
+        wer = f"Alles bei {lieferungen[0].lieferant} bestellen"
+    elif sum(len(lf.positionen) for lf in lieferungen) <= 4:
+        wer = _und([f"{_und([artikel[p.artikel_id] for p in lf.positionen])} bei {lf.lieferant}"
+                    for lf in lieferungen]) + " bestellen"
+    else:
+        wer = f"Auf {len(lieferungen)} Lieferanten verteilen: {_und([lf.lieferant for lf in lieferungen])}"
+    ersparnis = einzeln - beste.gesamtkosten
+    vergleich = (f"{f.euro(ersparnis)} weniger als jeder Artikel einzeln" if ersparnis >= 0.005
+                 else "genauso viel wie jeder Artikel einzeln")
+    return f"{wer}: {f.euro(beste.gesamtkosten)}, {vergleich}."
+
+
+def sammel_vergleich(
+    beste: sammel.Verteilung, summe_einzeln: float, alternativen: list[sammel.AllesBeiEinem]
+) -> list[tuple[str, str, str, str]]:
+    """Zeilen (Variante, Gesamtkosten, Mehrkosten zur besten Verteilung, lieferant_id oder '')."""
+    def mehr(kosten: float) -> str:
+        return f.mit_vorzeichen(kosten - beste.gesamtkosten, f.euro)
+
+    zeilen = [("Beste Verteilung", f.euro(beste.gesamtkosten), "–", ""),
+              ("Jeder Artikel einzeln", f.euro(summe_einzeln), mehr(summe_einzeln), "")]
+    for e in alternativen:
+        kosten = e.verteilung and e.verteilung.gesamtkosten
+        zeilen.append((f"Alles bei {e.lieferant}", f.euro(kosten) if kosten else "nicht möglich",
+                       mehr(kosten) if kosten else "–", e.lieferant_id))
+    return zeilen
+
+
+def sammel_unmoeglich(ergebnis: sammel.AllesBeiEinem, artikel: dict[str, str]) -> str:
+    """Warum kann dieser Lieferant nicht alles liefern?"""
+    teile = []
+    if ergebnis.ohne_angebot:
+        teile.append(f"kein Angebot für {_und([artikel[i] for i in ergebnis.ohne_angebot])}")
+    if ergebnis.unter_mindestmenge:
+        teile.append("Mindestmenge " + _und([f"{f.zahl(m)} bei {artikel[i]}" for i, m in ergebnis.unter_mindestmenge]))
+    return "; ".join(teile)
+
+
+SAMMEL_REGEL = [
+    "Fixe Importfracht sowie Lieferung & Abwicklung zahlen Sie je Lieferant nur einmal, egal wie viele Artikel er liefert.",
+    "Die fixe Importfracht wird nach dem Warenwert nach Skonto auf die Artikel verteilt, weil jeder Artikel einen "
+    "eigenen Zollsatz hat.",
+    "Mindestmenge und Staffelpreis gelten je Artikel, nicht für die Summe.",
+    "Geprüft wird jede mögliche Verteilung der Artikel auf die Lieferanten, die die Menge liefern können.",
+    "„Jeder Artikel einzeln“ heißt: eine eigene Bestellung je Artikel beim günstigsten Lieferanten, jede mit eigenen Fixkosten.",
+]

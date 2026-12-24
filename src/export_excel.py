@@ -8,8 +8,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from src import datenbank
+from src import auswertung, datenbank
+from src import format_de as f
 from src import kalkulation as kalk
+from src import sammelbestellung as sammel
 from src.import_excel import TABELLEN
 
 EURO = '#,##0.00 "€"'
@@ -262,6 +264,107 @@ def bericht(
     _blatt_staffelpreise(mappe.create_sheet("Staffelpreise"), angebote)
     _blatt_kalkulation(mappe.create_sheet("Kalkulation"), len(angebote))
     _blatt_nutzwert(mappe.create_sheet("Nutzwertanalyse"), len(angebote))
+    mappe.calculation.fullCalcOnLoad = True
+    return _als_bytes(mappe)
+
+
+def _tabelle_schreiben(blatt, kopfzeile: int, namen: list[str], zeilen: list[list], formate: list[str | None]):
+    """Texte, die mit = beginnen, müssen als _Formel gekennzeichnet sein, sonst bleiben sie Text."""
+    for spalte, name in enumerate(namen, start=1):
+        _schreibe(blatt, kopfzeile, spalte, name)
+    _kopfzeile(blatt, kopfzeile, len(namen))
+    for nummer, zeile in enumerate(zeilen, start=kopfzeile + 1):
+        for spalte, (wert, zahlenformat) in enumerate(zip(zeile, formate, strict=True), start=1):
+            schreiben = _formel if isinstance(wert, _Formel) else _schreibe
+            zelle = schreiben(blatt, nummer, spalte, str(wert) if isinstance(wert, _Formel) else wert, zahlenformat)
+            if spalte > 1:
+                zelle.alignment = Alignment(horizontal="right")
+
+
+class _Formel(str):
+    """Kennzeichnet eigene Formeln, damit Namen aus den Daten nie als Formel gelten."""
+
+
+def sammelbericht(
+    artikel: dict[str, str], kurs: float, frachtfaktor: float, beste: sammel.Verteilung,
+    einzelne: dict[str, kalk.Kalkulation], alternativen: list[sammel.AllesBeiEinem],
+) -> bytes:
+    """Sammelbestellung mit Formeln: Die beste Verteilung rechnet mit neuem Kurs und neuer Fracht mit."""
+    mappe = Workbook()
+    blatt = mappe.active
+    blatt.title = "Bestellung"
+    _schreibe(blatt, 1, 1, "Sammelbestellung").font = TITEL
+    _schreibe(blatt, 2, 1, "Gelbe Zellen können geändert werden. Die Verteilung selbst wählt Excel nicht neu: "
+                           "Bei anderen Mengen, Preisen oder Kursen bitte in der App neu rechnen.")
+    for zeile, name, wert, zahlenformat in [(4, "Wechselkurs (1 EUR = x USD)", kurs, "0.0000"),
+                                            (5, "Frachtfaktor", frachtfaktor, DEZIMAL)]:
+        _schreibe(blatt, zeile, 1, name)
+        _schreibe(blatt, zeile, 2, wert, zahlenformat, eingabe=True)
+
+    # Oben die Lieferanten, darunter die Artikel. Die Nummer in Spalte B verbindet beide Tabellen.
+    positionen = [(nummer, p) for nummer, lf in enumerate(beste.lieferungen, start=1) for p in lf.positionen]
+    erste_lf = 8
+    letzte_lf = erste_lf + len(beste.lieferungen) - 1
+    erste_pos = letzte_lf + 5
+    letzte_pos = erste_pos + len(positionen) - 1
+
+    def summe(spalte: str, zeile: int) -> str:
+        return (f"SUMIF($B${erste_pos}:$B${letzte_pos},$B{zeile},"
+                f"${spalte}${erste_pos}:${spalte}${letzte_pos})")
+
+    zeilen = []
+    for z, lf in enumerate(beste.lieferungen, start=erste_lf):
+        a = lf.positionen[0].angebot
+        zeilen.append([
+            lf.lieferant, z - erste_lf + 1, "ja" if a.ist_eu else "nein", a.skonto, a.importfracht_fix,
+            a.lieferung_abwicklung_fix, _Formel(f"={summe('J', z)}"), _Formel(f"={summe('K', z)}"),
+            _Formel(f"={summe('L', z)}"), _Formel(f"=F{z}+G{z}+H{z}+I{z}"),
+        ])
+    _tabelle_schreiben(blatt, erste_lf - 1, [
+        "Lieferant", "Nr.", "In der EU", "Skonto", "Importfracht fix", "Lieferung & Abwicklung fix",
+        "Ware nach Skonto", "Importfracht", "Zoll", "Gesamtkosten",
+    ], zeilen, [None, ZAHL, None, PROZENT, EURO, EURO, EURO, EURO, EURO, EURO])
+    _schreibe(blatt, letzte_lf + 1, 1, "Summe").font = Font(bold=True)
+    _formel(blatt, letzte_lf + 1, 10, f"=SUM(J{erste_lf}:J{letzte_lf})", EURO).font = Font(bold=True)
+
+    def vom_lieferanten(spalte: str, zeile: int) -> str:
+        return f"INDEX(${spalte}${erste_lf}:${spalte}${letzte_lf},$B{zeile})"
+
+    zeilen = []
+    for z, (nummer, p) in enumerate(positionen, start=erste_pos):
+        a, k = p.angebot, p.kalkulation
+        zeilen.append([
+            artikel[p.artikel_id], nummer, _Formel(f"={vom_lieferanten('A', z)}"), k.menge,
+            kalk.angebotspreis(a, k.menge), a.waehrung, a.zollsatz, a.importfracht_je_stueck,
+            _Formel(f'=IF(F{z}="USD",E{z}/$B$4,E{z})'),
+            _Formel(f"=I{z}*D{z}*(1-{vom_lieferanten('D', z)})"),
+            _Formel(f'=IF({vom_lieferanten("C", z)}="ja",0,({vom_lieferanten("E", z)}*J{z}/{summe("J", z)}+H{z}*D{z})*$B$5)'),
+            _Formel(f'=IF({vom_lieferanten("C", z)}="ja",0,(J{z}+K{z})*G{z})'),
+        ])
+    _tabelle_schreiben(blatt, erste_pos - 1, [
+        "Artikel", "Nr. Lieferant", "Lieferant", "Menge (Stück)", "Angebotspreis", "Währung", "Zollsatz",
+        "Importfracht je Stück", "Preis in EUR", "Ware nach Skonto", "Importfracht", "Zoll",
+    ], zeilen, [None, ZAHL, None, ZAHL, DEZIMAL, None, PROZENT, EURO, EURO_GENAU, EURO, EURO, EURO])
+    _breiten(blatt, 32, 12)
+
+    blatt = mappe.create_sheet("Vergleich")
+    _schreibe(blatt, 1, 1, "Vergleich der Varianten").font = TITEL
+    _schreibe(blatt, 2, 1, f"Feste Werte aus der App für 1 EUR = {f.kurs(kurs)} USD und "
+                           f"Frachtfaktor {f.zahl(frachtfaktor, 1)}.")
+    summe_einzeln = sum(k.gesamtkosten for k in einzelne.values())
+    zeilen = [["Beste Verteilung", beste.gesamtkosten, 0, ""],
+              ["Jeder Artikel einzeln", summe_einzeln, summe_einzeln - beste.gesamtkosten, ""]]
+    for e in alternativen:
+        kosten = e.verteilung.gesamtkosten if e.verteilung else None
+        zeilen.append([f"Alles bei {e.lieferant}", kosten, kosten and kosten - beste.gesamtkosten,
+                       "" if e.verteilung else f"nicht möglich: {auswertung.sammel_unmoeglich(e, artikel)}"])
+    _tabelle_schreiben(blatt, 4, ["Variante", "Gesamtkosten", "Mehrkosten", "Hinweis"], zeilen, [None, EURO, EURO, None])
+    start = 4 + len(zeilen) + 3
+    _tabelle_schreiben(blatt, start, ["Jeder Artikel einzeln", "Menge (Stück)", "Gesamtkosten", "Günstigster Lieferant"],
+                       [[artikel[i], k.menge, k.gesamtkosten, k.angebot.lieferant] for i, k in einzelne.items()],
+                       [None, ZAHL, EURO, None])
+    _breiten(blatt, 40, 4)
+    blatt.column_dimensions["D"].width = 60
     mappe.calculation.fullCalcOnLoad = True
     return _als_bytes(mappe)
 

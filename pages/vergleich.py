@@ -70,7 +70,7 @@ if entscheidung:
 # ------------------------------------------------------------------- Tabelle
 
 def angebotspreis(k: kalk.Kalkulation) -> str | Zelle:
-    text = f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}"
+    text = auswertung.angebotspreis(k)
     stufe = kalk.gueltige_staffel(k.angebot, k.menge)
     if stufe is None:
         return text

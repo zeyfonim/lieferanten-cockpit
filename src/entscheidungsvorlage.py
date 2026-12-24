@@ -18,7 +18,7 @@ MAX_LIEFERANTEN = 6
 AKZENT, TEXT, LEISE, LINIE = (31, 78, 121), (28, 36, 48), (91, 101, 115), (200, 206, 213)
 
 
-class _Seite(FPDF):
+class Seite(FPDF):
     """Eine A4-Seite. groesse verkleinert Schrift und Abstände, falls der Inhalt zu lang ist."""
 
     def __init__(self, groesse: float):
@@ -27,7 +27,7 @@ class _Seite(FPDF):
         self.add_font("Source", "", SCHRIFTEN / "SourceSansPro-Regular.ttf")
         self.add_font("Source", "B", SCHRIFTEN / "SourceSansPro-Bold.ttf")
         self.set_margins(RAND, 16, RAND)
-        self.set_auto_page_break(False)
+        self.set_auto_page_break(False)  # die Entscheidungsvorlage soll genau eine Seite haben
         self.add_page()
 
     def schrift(self, punkt: float, fett: bool = False, farbe=TEXT) -> None:
@@ -55,7 +55,7 @@ class _Seite(FPDF):
         return text.rstrip() + "…"
 
 
-def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float],
+def _tabelle(pdf: Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float],
              risiko: dict[str, float]) -> None:
     spalten = [("Lieferant", 34), ("Angebot", 18), ("Einstandspreis", 22), ("Mit Risiko", 23), ("Gesamtkosten", 25),
                ("Nutzwert", 15), ("Lieferzeit", 16), ("Mindestmenge", 21)]
@@ -86,7 +86,7 @@ def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[st
         pdf.absatz("* Die geplante Menge liegt unter der Mindestmenge, nicht lieferbar.", 8, farbe=LEISE)
 
 
-def _diagramm(pdf: _Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
+def _diagramm(pdf: Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
     """Gestapelte Balken aus Rechtecken: Zusammensetzung des Einstandspreises."""
     beschriftung, wertbreite = 46, 18
     massstab = (BREITE - beschriftung - wertbreite) / max(k.einstandspreis for k in kalkulationen)
@@ -119,7 +119,7 @@ def _diagramm(pdf: _Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
         pdf.set_xy(RAND, y + balken + 1.8 * pdf.groesse)
 
 
-def _aufzaehlung(pdf: _Seite, saetze: list[str]) -> None:
+def aufzaehlung(pdf: Seite, saetze: list[str]) -> None:
     for satz in saetze:
         pdf.schrift(9.5)
         hoehe = 4.6 * pdf.groesse
@@ -162,7 +162,7 @@ def erstellen(
 
     # Wird der Inhalt zu lang, wird alles schrittweise kleiner, damit es eine Seite bleibt.
     for groesse in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6):
-        pdf = _Seite(groesse)
+        pdf = Seite(groesse)
         pdf.set_title(f"Entscheidungsvorlage {artikel}")
         # Ohne Uhrzeit ergibt derselbe Inhalt dieselbe Datei, sonst würde der Download-Link ungültig.
         pdf.set_creation_date(datetime.combine(datum, time(), UTC))
@@ -185,11 +185,11 @@ def erstellen(
         pdf.ueberschrift("Zusammensetzung des Einstandspreises (Euro je Stück)")
         _diagramm(pdf, gezeigt)
         pdf.ueberschrift("Risiken und offene Punkte")
-        _aufzaehlung(pdf, risiken)
+        aufzaehlung(pdf, risiken)
         pdf.ueberschrift("So entsteht die Empfehlung")
-        _aufzaehlung(pdf, auswertung.REGEL)
+        aufzaehlung(pdf, auswertung.REGEL)
         pdf.ueberschrift("Annahmen")
-        _aufzaehlung(pdf, annahmen)
+        aufzaehlung(pdf, annahmen)
         if pdf.get_y() <= UNTERKANTE:
             break
 

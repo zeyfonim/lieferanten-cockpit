@@ -18,14 +18,14 @@ KEINER_LIEFERT = "Bei dieser Menge kann kein Lieferant liefern"
 
 @dataclass
 class Eingaben:
-    """Menge, Kurs und Fracht aus der Seitenleiste."""
-    menge: int
+    """Menge, Kurs und Fracht aus der Seitenleiste. menge ist None, wenn die Seite selbst danach fragt."""
+    menge: int | None
     kurs: float
     frachtfaktor: float
 
     def text(self) -> str:
-        return (f"{f.zahl(self.menge)} Stück, 1 EUR = {f.kurs(self.kurs)} USD, "
-                f"Frachtfaktor {f.zahl(self.frachtfaktor, 1)}")
+        menge = "" if self.menge is None else f"{f.zahl(self.menge)} Stück, "
+        return f"{menge}1 EUR = {f.kurs(self.kurs)} USD, Frachtfaktor {f.zahl(self.frachtfaktor, 1)}"
 
 
 @dataclass
@@ -100,7 +100,7 @@ def artikelnamen(conn) -> dict[str, str]:
 
 # --------------------------------------------------------------- Seitenleiste
 
-def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: int):
+def lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: int):
     """Liest eine Zahl aus einem Textfeld. Bei einem Fehler: Meldung zeigen und None."""
     try:
         wert = leser(text)
@@ -113,18 +113,20 @@ def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: i
         return None
 
 
-def _eingaben_anzeigen(titel: str, mit_zins: bool = False) -> tuple[Eingaben, float]:
+def _eingaben_anzeigen(titel: str, mit_zins: bool = False, mit_menge: bool = True) -> tuple[Eingaben, float]:
     with st.sidebar:
-        menge_text = st.text_input(
-            "Menge (Stück)", key=merken("menge", str(kalk.BASIS_MENGE)),
-            help="Stückzahl einer Bestellung, zum Beispiel 1000.",
-        )
-        menge = _lesen(f.ganzzahl_lesen, menge_text, (1, MAX_MENGE), "Die Menge", 0)
+        menge = None
+        if mit_menge:
+            menge_text = st.text_input(
+                "Menge (Stück)", key=merken("menge", str(kalk.BASIS_MENGE)),
+                help="Stückzahl einer Bestellung, zum Beispiel 1000.",
+            )
+            menge = lesen(f.ganzzahl_lesen, menge_text, (1, MAX_MENGE), "Die Menge", 0)
         kurs_text = st.text_input(
             "Wechselkurs (1 EUR = … USD)", key=merken("kurs", f.zahl(kalk.BASIS_KURS, 2)),
             help="Zum Beispiel 1,15. Ein kleinerer Wert bedeutet: Einkauf in Dollar wird teurer.",
         )
-        kurs = _lesen(f.zahl_lesen, kurs_text, kalk.KURS_GRENZEN, "Der Wechselkurs", 2)
+        kurs = lesen(f.zahl_lesen, kurs_text, kalk.KURS_GRENZEN, "Der Wechselkurs", 2)
         frachtfaktor = st.select_slider(
             "Frachtfaktor", [i / 10 for i in range(0, 51)],
             format_func=lambda x: f"× {f.zahl(x, 1)}", key=merken("fracht", kalk.BASIS_FRACHTFAKTOR),
@@ -136,20 +138,20 @@ def _eingaben_anzeigen(titel: str, mit_zins: bool = False) -> tuple[Eingaben, fl
                 "Zinssatz (% pro Jahr)", key=merken("zinssatz", f.zahl(zinssatz)),
                 help="Für den risikobereinigten Preis: Was kostet es, wenn Geld während der Lieferzeit gebunden ist?",
             )
-            zinssatz = _lesen(f.zahl_lesen, zins_text, (0, 100), "Der Zinssatz", 0)
+            zinssatz = lesen(f.zahl_lesen, zins_text, (0, 100), "Der Zinssatz", 0)
         st.caption(DEMO_HINWEIS)
-    if menge is None or kurs is None or zinssatz is None:
+    if (mit_menge and menge is None) or kurs is None or zinssatz is None:
         gestaltung.kopf(titel)
         gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie links das rot markierte Feld.")
         st.stop()
     return Eingaben(menge, kurs, frachtfaktor), zinssatz / 100
 
 
-def eingaben(titel: str) -> Eingaben:
-    """Seitenleiste ohne Artikelwahl, für Seiten über alle Artikel."""
+def eingaben(titel: str, mit_menge: bool = True) -> Eingaben:
+    """Seitenleiste ohne Artikelwahl, für Seiten über mehrere Artikel."""
     with st.sidebar:
         st.subheader("Annahmen", anchor=False)
-    return _eingaben_anzeigen(titel)[0]
+    return _eingaben_anzeigen(titel, mit_menge=mit_menge)[0]
 
 
 def szenario_waehlen(conn, titel: str, mit_zins: bool = False) -> Szenario:

@@ -12,6 +12,7 @@ gestaltung.einrichten()
 seite = st.navigation([
     st.Page("pages/uebersicht.py", title="Übersicht", default=True),
     st.Page("pages/vergleich.py", title="Vergleich"),
+    st.Page("pages/sammelbestellung.py", title="Sammelbestellung"),
     st.Page("pages/szenarien.py", title="Szenarien"),
     st.Page("pages/nutzwertanalyse.py", title="Nutzwertanalyse"),
     st.Page("pages/einkaufsanalyse.py", title="Einkaufsanalyse"),

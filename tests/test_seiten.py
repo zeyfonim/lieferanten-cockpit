@@ -172,7 +172,7 @@ def test_artikel_ohne_angebote(name):
 
 
 @pytest.mark.parametrize("name", [
-    "uebersicht", "vergleich", "szenarien", "nutzwertanalyse", "einkaufsanalyse", "daten"])
+    "uebersicht", "vergleich", "sammelbestellung", "szenarien", "nutzwertanalyse", "einkaufsanalyse", "daten"])
 def test_leere_datenbank(name):
     leeren()
     assert "Noch keine" in texte(seite(name))
@@ -522,3 +522,57 @@ def test_formularfelder_stehen_auf_dem_telefon_in_der_richtigen_reihenfolge():
     beschriftungen = [e.label for e in seite("daten").main if e.type in ("text_input", "selectbox")]
     anfang = beschriftungen.index("Lieferanten-ID")
     assert beschriftungen[anfang:anfang + 4] == ["Lieferanten-ID", "Name", "Land", "In der EU"]
+
+
+# ----------------------------------------------------------- Sammelbestellung
+
+def sammelseite(a1="1000", a2="1000", a3="1000", **zustand):
+    return seite("sammelbestellung", wert_sammel_menge_A1=a1, wert_sammel_menge_A2=a2, wert_sammel_menge_A3=a3, **zustand)
+
+
+def test_sammelbestellung_alles_bei_einem():
+    test = sammelseite()
+    text = texte(test)
+    assert "Alles bei Shenzhen Connect bestellen: 23.809,03 €, 786,97 € weniger als jeder Artikel einzeln." in text
+    assert all(x in text for x in ("24.596,00 €", "25.570,00 €", "26.362,00 €", "+1.760,97 €"))
+    assert "Geprüft: 27 mögliche Verteilungen." in text
+    assert len(test.get("download_button")) == 2
+
+
+def test_sammelbestellung_aufgeteilt():
+    test = sammelseite("300", "200", "300")
+    text = texte(test) + " ".join(c.value for c in test.caption)
+    assert "bei KabelPol und Ladegerät 65 W bei Nordkabel GmbH bestellen: 6.311,00 €, 88,80 € weniger" in text
+    assert "Alles bei Shenzhen Connect nicht möglich" in text and "Mindestmenge 500 bei USB-C-Kabel 2 m" in text
+
+
+def test_sammelbestellung_ein_artikel_spart_nichts():
+    text = texte(seite("sammelbestellung", wert_sammel_artikel=["A1"]))
+    assert "Alles bei KabelPol bestellen: 2.470,00 €, genauso viel wie jeder Artikel einzeln." in text
+
+
+@pytest.mark.parametrize("zustand,meldung", [
+    ({"wert_sammel_artikel": []}, "Noch kein Artikel gewählt"),
+    ({"wert_sammel_menge_A1": "abc"}, "Eingabe prüfen"),
+    ({"wert_sammel_menge_A1": "0"}, "Eingabe prüfen"),
+    ({"wert_sammel_menge_A1": "1"}, "Diese Bestellung kann niemand vollständig liefern"),
+    ({"wert_kurs": "0"}, "Eingabe prüfen"),
+])
+def test_sammelbestellung_eingaben(zustand, meldung):
+    test = seite("sammelbestellung", **zustand)
+    assert meldung in texte(test)
+    assert not test.get("download_button")
+
+
+def test_sammelbestellung_zu_viele_varianten():
+    with datenbank.verbindung() as conn:
+        for n in range(4, 15):
+            datenbank.einfuegen(conn, "artikel", {"artikel_id": f"A{n}", "name": f"Artikel {n}", "zollsatz": 0, "importfracht_je_stueck": 0})
+            for lieferant in ("L1", "L2", "L3"):
+                datenbank.einfuegen(conn, "angebote", {"angebot_id": f"N{n}{lieferant}", "lieferant_id": lieferant,
+                                                       "artikel_id": f"A{n}", "preis": 2, "waehrung": "EUR", "mindestmenge": 1})
+        alle = list(oberflaeche.artikelnamen(conn))
+    text = texte(seite("sammelbestellung", wert_sammel_artikel=alle))
+    assert "Zu viele Möglichkeiten für ein genaues Ergebnis" in text and "4.782.969 Verteilungen" in text
+    assert "weniger als jeder Artikel" not in text
+    assert "177.147 mögliche Verteilungen" in texte(seite("sammelbestellung", wert_sammel_artikel=alle[:11]))

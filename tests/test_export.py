@@ -6,10 +6,12 @@ import subprocess
 from pathlib import Path
 
 import openpyxl
+import pypdf
 import pytest
 
 from src import export_excel
 from src import kalkulation as kalk
+from src import sammelbericht, sammelbestellung
 from tests.test_kalkulation import KONTROLLWERTE, angebote_laden
 
 LIBREOFFICE = shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice"
@@ -90,6 +92,59 @@ def test_formeln_rechnen_wie_die_app(conn, tmp_path):
     assert ergebnis["geaendert"]["Kalkulation"]["B14"].value == "nein"
     assert ergebnis["ungueltig"]["Kalkulation"]["B19"].value == "keiner lieferbar"
     assert ergebnis["ungueltig"]["Nutzwertanalyse"]["B8"].value == "Gewichte prüfen"
+
+
+def sammelbestellung_rechnen(conn, mengen, kurs, fracht):
+    angebote = {i: angebote_laden(conn, i) for i in mengen}
+    return (sammelbestellung.beste_verteilung(angebote, mengen, kurs, fracht),
+            sammelbestellung.einzeln(angebote, mengen, kurs, fracht),
+            sammelbestellung.alles_bei_einem(angebote, mengen, kurs, fracht))
+
+
+ARTIKEL = {"A1": "=Kabel", "A2": "Hub", "A3": "Ladegerät"}
+
+
+@pytest.mark.skipif(not Path(LIBREOFFICE).exists(), reason="LibreOffice ist nicht installiert")
+def test_sammelbericht_rechnet_wie_die_app(conn, tmp_path):
+    faelle = {"einer": ((1000, 1000, 1000), 23809.03), "zwei": ((300, 200, 300), 6311.00)}
+    dateien = {}
+    for name, (mengen, _) in faelle.items():
+        ergebnis = sammelbestellung_rechnen(conn, dict(zip(ARTIKEL, mengen)), 1.15, 1)
+        dateien[name] = export_excel.sammelbericht(ARTIKEL, 1.15, 1, *ergebnis)
+    mappe = openpyxl.load_workbook(io.BytesIO(dateien["einer"]))
+    mappe["Bestellung"]["B4"], mappe["Bestellung"]["B5"] = 1.3, 2
+    puffer = io.BytesIO()
+    mappe.save(puffer)
+    dateien["geaendert"] = puffer.getvalue()
+
+    neu = neu_berechnen(tmp_path, dateien)
+    assert neu["einer"]["Bestellung"]["J9"].value == pytest.approx(23809.03, abs=0.005)
+    assert neu["zwei"]["Bestellung"]["J10"].value == pytest.approx(6311.00, abs=0.005)
+    alles_l1 = {i: angebote_laden(conn, i)[0] for i in ARTIKEL}
+    erwartet = sammelbestellung.verteilen(alles_l1, dict.fromkeys(ARTIKEL, 1000), 1.3, 2).gesamtkosten
+    assert neu["geaendert"]["Bestellung"]["J9"].value == pytest.approx(erwartet)
+    blatt = neu["zwei"]["Vergleich"]
+    assert [blatt["B5"].value, blatt["B6"].value] == pytest.approx([6311.00, 6399.80])
+    assert "Mindestmenge 500 bei =Kabel" in blatt["D9"].value
+
+
+def test_sammelbericht_pdf(conn):
+    mengen = {"A1": 300, "A2": 200, "A3": 300}
+    beste, einzelne, alternativen = sammelbestellung_rechnen(conn, mengen, 1.15, 1)
+    summe = sum(k.gesamtkosten for k in einzelne.values())
+    inhalt = sammelbericht.erstellen(ARTIKEL, mengen, 1.15, 1, beste, summe, alternativen)
+    seiten = pypdf.PdfReader(io.BytesIO(inhalt)).pages
+    text = " ".join(seiten[0].extract_text().split())
+    assert len(seiten) == 1
+    assert all(x in text for x in ("6.311,00", "6.399,80", "88,80", "nicht möglich", "Mindestmenge 500"))
+    # Viele Artikel: mehrere Seiten, nichts fehlt
+    namen = {f"X{n}": f"Artikel {n}" for n in range(80)}
+    angebot = angebote_laden(conn, "A1")[1]
+    mengen = dict.fromkeys(namen, 1000)
+    beste = sammelbestellung.verteilen(dict.fromkeys(namen, angebot), mengen, 1.15, 1)
+    inhalt = sammelbericht.erstellen(namen, mengen, 1.15, 1, beste, beste.gesamtkosten, [])
+    text = " ".join(s.extract_text() for s in pypdf.PdfReader(io.BytesIO(inhalt)).pages)
+    assert all(name in text for name in namen.values())
 
 
 def test_kalkulation_besteht_aus_formeln(conn):
