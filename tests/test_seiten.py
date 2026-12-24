@@ -1,5 +1,9 @@
 """Öffnet die Seiten ohne Browser und prüft, dass sie fehlerfrei laufen."""
 
+import re
+from datetime import date
+from html import unescape
+
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -22,61 +26,186 @@ def seite(name, **zustand):
 
 
 def texte(test):
-    return " ".join(e.value for e in [*test.info, *test.warning, *test.markdown, *test.error])
+    """Alles, was der Nutzer lesen kann, ohne HTML-Auszeichnung."""
+    html = " ".join(e.proto.body for e in test.get("html"))
+    sichtbar = unescape(re.sub(r"<[^>]+>", " ", html))
+    meldungen = [e.value for e in [*test.info, *test.warning, *test.error, *test.success, *test.markdown]]
+    return re.sub(r"\s+", " ", " ".join([sichtbar, *meldungen]))
 
+
+def knopf(test, beschriftung):
+    return next(b for b in test.button if b.label == beschriftung)
+
+
+def feld(test, beschriftung):
+    return next(e for e in [*test.text_input, *test.selectbox] if e.label == beschriftung)
+
+
+def leeren():
+    with datenbank.verbindung() as conn:
+        datenbank.tabellen_ersetzen(conn, {t: [] for t in datenbank.EINFUEGEN})
+
+
+# ------------------------------------------------------------------ Übersicht
 
 def test_navigation_startet():
     test = AppTest.from_file("../app.py", default_timeout=20).run()
     assert not test.exception
-    assert test.title[0].value == "Lieferantenvergleich"
+    assert test.title[0].value == "Übersicht"
 
+
+def test_uebersicht():
+    text = texte(seite("uebersicht"))
+    assert "KabelPol bei USB-C-Kabel 2 m" in text
+    assert "426.746 €" in text and "120" in text
+    assert "69 % des Einkaufsvolumens, aber nur für 26 % der Bestellungen" in text
+
+
+def test_uebersicht_artikel_ohne_angebot():
+    with datenbank.verbindung() as conn:
+        conn.execute("DELETE FROM angebote WHERE artikel_id = 'A2'")
+        conn.commit()
+    assert "kein Angebot" in texte(seite("uebersicht"))
+
+
+# ------------------------------------------------------------------ Vergleich
 
 def test_vergleich_empfehlung():
-    text = texte(seite("vergleich"))
+    test = seite("vergleich")
+    text = texte(test)
     assert "KabelPol ist mit 2,47 € je Stück am günstigsten, 6,7 % unter Nordkabel GmbH." in text
-    assert "den höchsten Nutzwert hat Nordkabel GmbH" in text
+    assert "Den höchsten Nutzwert hat Nordkabel GmbH" in text
     assert "517,01 €" in text
+    assert len(test.get("download_button")) == 2
 
 
 def test_vergleich_unter_mindestmenge():
-    text = texte(seite("vergleich", wert_artikel="A2", wert_menge=400))
+    text = texte(seite("vergleich", wert_artikel="A2", wert_menge="400"))
     assert "KabelPol ist mit" in text
     assert "Shenzhen Connect wäre rechnerisch günstiger" in text
 
 
 def test_vergleich_niemand_lieferbar():
-    assert "Keine Empfehlung möglich" in texte(seite("vergleich", wert_menge=5))
+    test = seite("vergleich", wert_menge="5")
+    assert "kann kein Lieferant liefern" in texte(test)
+    assert not test.get("download_button")
 
 
-def test_vergleich_falscher_kurs():
-    assert "gültigen Wechselkurs" in texte(seite("vergleich", wert_kurs="abc"))
+@pytest.mark.parametrize("menge,meldung", [
+    ("0", "Die Menge muss zwischen 1 und 100.000.000 liegen"), ("-5", "keine ganze Zahl"),
+    ("", "Bitte eine Zahl eingeben"), ("1,5", "keine ganze Zahl"), ("999999999999", "Die Menge muss zwischen"),
+])
+@pytest.mark.parametrize("name", ["uebersicht", "vergleich", "szenarien", "nutzwertanalyse"])
+def test_ungueltige_menge(name, menge, meldung):
+    text = texte(seite(name, wert_menge=menge))
+    assert meldung in text and "Eingabe prüfen" in text
+
+
+@pytest.mark.parametrize("menge", ["1", "1.000", "100000000"])
+@pytest.mark.parametrize("name", ["uebersicht", "vergleich", "szenarien", "nutzwertanalyse"])
+def test_grenzwerte_menge(name, menge):
+    assert "Eingabe prüfen" not in texte(seite(name, wert_menge=menge))
+
+
+@pytest.mark.parametrize("kurs", ["abc", "0", "", "11"])
+def test_vergleich_falscher_kurs(kurs):
+    assert "Eingabe prüfen" in texte(seite("vergleich", wert_kurs=kurs))
 
 
 def test_vergleich_ungueltige_gewichte():
     assert "nicht 100 %" in texte(seite("vergleich", wert_gewicht_preis=60))
 
 
+def test_gleiche_preise_sind_gleichstand():
+    with datenbank.verbindung() as conn:
+        conn.execute("UPDATE lieferanten SET lieferung_abwicklung_fix = 0, skonto = 0 WHERE ist_eu = 1")
+        conn.execute("UPDATE angebote SET preis = 2 WHERE artikel_id = 'A1' AND lieferant_id IN ('L2', 'L3')")
+        conn.commit()
+    satz = "KabelPol und Nordkabel GmbH sind mit 2,00 € je Stück gleich günstig."
+    assert satz in texte(seite("vergleich"))
+    seite("szenarien")
+    assert "gleich günstig" in texte(seite("uebersicht"))
+
+
+def test_ein_lieferant():
+    with datenbank.verbindung() as conn:
+        datenbank.loeschen(conn, "lieferanten", "L1")
+        datenbank.loeschen(conn, "lieferanten", "L3")
+    assert "kann als einziger diese Menge liefern" in texte(seite("vergleich"))
+    assert "mindestens zwei Angebote" in texte(seite("szenarien"))
+    assert "gingen an KabelPol" in texte(seite("einkaufsanalyse"))
+    for name in ("uebersicht", "nutzwertanalyse", "daten"):
+        seite(name)
+
+
+@pytest.mark.parametrize("name", ["vergleich", "szenarien", "nutzwertanalyse"])
+def test_artikel_ohne_angebote(name):
+    with datenbank.verbindung() as conn:
+        conn.execute("DELETE FROM angebote WHERE artikel_id = 'A1'")
+        conn.commit()
+    assert "liegt kein Angebot vor" in texte(seite(name))
+
+
+@pytest.mark.parametrize("name", [
+    "uebersicht", "vergleich", "szenarien", "nutzwertanalyse", "einkaufsanalyse", "daten"])
+def test_leere_datenbank(name):
+    leeren()
+    assert "Noch keine" in texte(seite(name))
+
+
+def test_viele_lieferanten_und_sonderzeichen():
+    with datenbank.verbindung() as conn:
+        vorlage = datenbank.abfrage(conn, "tabelle_lieferanten").to_dict("records")[0]
+        for i in range(10, 22):
+            datenbank.einfuegen(conn, "lieferanten", vorlage | {
+                "lieferant_id": str(i), "name": f"<b>Müller & Söhne</b> Gesellschaft mit sehr langem Namen {i}"})
+            datenbank.einfuegen(conn, "angebote", {
+                "angebot_id": f"X{i}", "lieferant_id": str(i), "artikel_id": "A1", "preis": 2 + i / 100,
+                "waehrung": "EUR", "mindestmenge": 1})
+    assert "<b>Müller & Söhne</b>" in texte(seite("vergleich"))
+    seite("szenarien")
+    seite("nutzwertanalyse")
+
+
+# ------------------------------------------------------------------ Szenarien
+
+def test_szenarien_antwort():
+    text = texte(seite("szenarien"))
+    assert "Wechselkurs unter 1,3252 und der Frachtfaktor über 0,5610" in text
+    assert "10 bis 405 Nordkabel GmbH 406 bis 1.723 KabelPol ab 1.724 Shenzhen Connect" in text
+
+
 def test_szenarien_sieger_wechselt():
-    text = texte(seite("szenarien", wert_menge=5000))
-    assert "von KabelPol zu Shenzhen Connect" in text
+    assert "wechselt von KabelPol zu Shenzhen Connect" in texte(seite("szenarien", wert_menge="5000"))
 
 
-@pytest.mark.parametrize("menge", [1, 499, 1_000_000])
+@pytest.mark.parametrize("menge", ["1", "499", "1000000"])
 @pytest.mark.parametrize("kurs", ["0,80", "1,60"])
 def test_szenarien_extremwerte(menge, kurs):
     seite("szenarien", wert_menge=menge, wert_kurs=kurs, wert_fracht=5.0)
 
 
-def test_szenarien_import_nur_bis_menge_guenstiger():
+def test_szenario_speichern_vergleichen_laden_loeschen():
+    test = seite("szenarien", wert_menge="5000")
+    for name in ("Groß", "Zweites"):
+        feld(test, "Aktuelles Szenario speichern unter").input(name)
+        knopf(test, "Speichern").click().run()
+        assert not test.exception
+    assert test.multiselect[0].value == ["Groß", "Zweites"]
+    assert "Gesamtkosten beim Günstigsten" in texte(test)
+
+    feld(test, "Aktuelles Szenario speichern unter").input("Groß")
+    knopf(test, "Speichern").click().run()
+    assert "gibt es schon" in texte(test)
+
+    neu = seite("szenarien")  # neue Sitzung: Szenarien sind noch da
+    feld(neu, "Szenario").select("Groß").run()
+    knopf(neu, "Links einstellen").click().run()
+    assert feld(neu, "Menge (Stück)").value == "5000"
+    knopf(neu, "Ja, löschen").click().run()
+    assert not neu.exception
     with datenbank.verbindung() as conn:
-        conn.execute("UPDATE lieferanten SET importfracht_fix = 0, lieferung_abwicklung_fix = 0 "
-                     "WHERE lieferant_id = 'L1'")
-        conn.execute("UPDATE angebote SET preis = 3 WHERE angebot_id = 'AN01'")
-        conn.commit()
-    ergebnis = list(seite("szenarien").dataframe[0].value["Import ist"])
-    # v = (3 / 1,15 + 0,10) * 1,04 = 2,8170; 120 / (2,8170 - 2,35) = 256,9
-    assert ergebnis == [
-        "günstiger bis 256 Stück (nicht bestellbar, Mindestmenge 500 Stück)", "nie günstiger"]
+        assert list(datenbank.abfrage(conn, "tabelle_szenarien")["name"]) == ["Zweites"]
 
 
 @pytest.mark.parametrize("ergebnis,text", [
@@ -91,6 +220,8 @@ def test_break_even_text(ergebnis, text):
     assert oberflaeche.break_even_text(ergebnis, 500) == text
 
 
+# ----------------------------------------------------------- Nutzwertanalyse
+
 def test_nutzwertanalyse():
     assert "Nordkabel GmbH hat mit 9,37 von 10 Punkten" in texte(seite("nutzwertanalyse"))
 
@@ -98,45 +229,112 @@ def test_nutzwertanalyse():
 def test_nutzwertanalyse_zeigt_fehler_statt_ergebnis():
     test = seite("nutzwertanalyse", wert_gewicht_preis=60)
     assert "110 %" in test.error[0].value
-    assert not test.info and not test.dataframe
+    assert "höchsten Nutzwert" not in texte(test)
 
+
+# ----------------------------------------------------------- Einkaufsanalyse
 
 def test_einkaufsanalyse():
     test = seite("einkaufsanalyse")
-    assert len(test.code) == 4
-    assert all("SELECT" in c.value for c in test.code)
+    assert "Shenzhen Connect 31 26 % 296.400,00 € 69 %" in texte(test)
+    assert all("SELECT" in c.value for c in test.code) and len(test.code) == 4
 
 
-def test_einkaufsanalyse_ohne_bestellungen():
+def test_einkaufsanalyse_filter():
+    text = texte(seite("einkaufsanalyse", wert_filter_lieferanten=["L2"], wert_filter_artikel=["A1"]))
+    assert "gingen an KabelPol" in text and "Shenzhen Connect" not in text
+
+
+def test_einkaufsanalyse_zeitraum():
+    falsch = seite("einkaufsanalyse", wert_von=date(2026, 6, 1), wert_bis=date(2026, 5, 1))
+    assert "Bitte korrigieren Sie den Zeitraum" in texte(falsch)
+    leer = seite("einkaufsanalyse", wert_von=date(2020, 1, 1), wert_bis=date(2020, 2, 1))
+    assert "Keine Bestellungen für diese Auswahl" in texte(leer)
+
+
+# --------------------------------------------------------------------- Daten
+
+def test_lieferant_anlegen_aendern_loeschen():
+    test = seite("daten")
+    for titel, wert in {"Name": "Müller & Söhne", "Land": "Österreich", "Skonto (%)": "2,5",
+                        "Lieferung & Abwicklung (€)": "1.234,56", "Lieferzeit (Tage)": "5",
+                        "Punkte Lieferzeit": "8", "Punkte Qualität": "7,5"}.items():
+        feld(test, titel).input(wert)
+    knopf(test, "Anlegen").click().run()
+    assert "Punkte Risiko: Wert fehlt" in texte(test)
+    assert feld(test, "Name").value == "Müller & Söhne"  # Eingaben bleiben stehen
+    feld(test, "Punkte Risiko").input("9")
+    knopf(test, "Anlegen").click().run()
+    assert "Lieferant angelegt." in texte(test)
+
+    test.selectbox[0].select("L4").run()
+    assert feld(test, "Skonto (%)").value == "2,5"
+    feld(test, "Land").input("Schweiz")
+    knopf(test, "Änderungen speichern").click().run()
     with datenbank.verbindung() as conn:
-        datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
-    assert "noch keine Bestellungen" in texte(seite("einkaufsanalyse"))
+        zeile = datenbank.abfrage(conn, "tabelle_lieferanten").set_index("lieferant_id").loc["L4"]
+    assert (zeile["land"], zeile["skonto"], zeile["lieferung_abwicklung_fix"]) == ("Schweiz", 0.025, 1234.56)
+
+
+def test_loeschen_warnt_vor_abhaengigen_daten():
+    test = seite("daten")
+    test.selectbox[0].select("L1").run()
+    assert "3 Angebote, 31 Bestellungen" in texte(test)
+    assert knopf(test, "Löschen").disabled
+    test.checkbox[0].check().run()
+    knopf(test, "Löschen").click().run()
+    assert "gelöscht" in texte(test)
+    with datenbank.verbindung() as conn:
+        assert "L1" not in set(datenbank.abfrage(conn, "tabelle_bestellungen")["lieferant_id"])
+
+
+def test_angebot_doppelt():
+    test = seite("daten", wert_ansicht="angebote")
+    feld(test, "Lieferant").select("L1")
+    feld(test, "Artikel").select("A1")
+    feld(test, "Preis").input("2")
+    knopf(test, "Anlegen").click().run()
+    assert "gibt es schon ein Angebot" in texte(test)
+
+
+def test_bestellungen_ansehen():
+    assert "120 Bestellungen" in " ".join(c.value for c in seite("daten", wert_ansicht="bestellungen").caption)
 
 
 def test_daten_import_und_zuruecksetzen():
-    test = seite("daten")
-    assert len(test.dataframe) == 4
-
+    test = seite("daten", wert_ansicht="import")
     inhalt = (
-        "angebot_id;lieferant_id;artikel_id;preis;waehrung;mindestmenge\nP1;L2;A1;9,99;EUR;1\n"
+        "angebot_id;lieferant_id;artikel_id;preis;waehrung;mindestmenge\nP1;L2;A1;1.234,56;EUR;1\n"
     ).encode()
-    test.file_uploader[0].upload("angebote.csv", inhalt, "text/csv").run()
-    test.selectbox[0].select("angebote").run()
-    assert not test.exception
-    knopf = next(b for b in test.button if b.label == "Jetzt importieren")
-    knopf.click().run()
-    assert not test.exception
-    assert "Import abgeschlossen" in test.success[0].value
-    with datenbank.verbindung() as conn:
-        assert list(datenbank.abfrage(conn, "tabelle_angebote")["preis"]) == [9.99]
+    for _ in range(2):  # derselbe Import zweimal ergibt denselben Stand
+        test.file_uploader[0].upload("angebote.csv", inhalt, "text/csv").run()
+        test.selectbox[0].select("angebote").run()
+        knopf(test, "Jetzt importieren").click().run()
+        assert not test.exception
+        assert "Import abgeschlossen" in test.success[0].value
+        with datenbank.verbindung() as conn:
+            assert list(datenbank.abfrage(conn, "tabelle_angebote")["preis"]) == [1234.56]
 
-    next(b for b in test.button if b.label == "Ja, Demodaten laden").click().run()
+    knopf(test, "Ja, Demodaten laden").click().run()
     assert "wiederhergestellt" in test.success[0].value
     with datenbank.verbindung() as conn:
         assert len(datenbank.abfrage(conn, "tabelle_angebote")) == 9
 
 
-def test_daten_zeigt_importfehler():
-    test = seite("daten")
-    test.file_uploader[0].upload("kaputt.xlsx", b"kein Excel", "application/octet-stream").run()
-    assert "keine lesbare Excel-Datei" in test.error[0].value
+@pytest.mark.parametrize("name,inhalt", [
+    ("kaputt.xlsx", b"kein Excel"), ("leer.xlsx", b""), ("kaputt.csv", b"\x00\xff\xfe"), ("leer.csv", b"")])
+def test_daten_kaputte_datei(name, inhalt):
+    test = seite("daten", wert_ansicht="import")
+    test.file_uploader[0].upload(name, inhalt, "application/octet-stream").run()
+    assert not test.exception
+    assert test.error
+
+
+def test_unerwarteter_fehler_ohne_traceback(monkeypatch):
+    def kaputt(*_):
+        raise RuntimeError("geheimes Detail")
+
+    monkeypatch.setattr(oberflaeche, "artikelnamen", kaputt)
+    test = AppTest.from_file("../app.py", default_timeout=20).run()
+    assert not test.exception
+    assert "konnte nicht angezeigt werden" in texte(test) and "geheimes" not in texte(test)

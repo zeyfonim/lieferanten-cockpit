@@ -55,26 +55,29 @@ TABELLEN = {
 
 # Was darf in einer Tabelle nicht doppelt vorkommen?
 EINDEUTIG = {
-    "lieferanten": [("lieferant_id",)],
-    "artikel": [("artikel_id",)],
+    "lieferanten": [("lieferant_id",), ("name",)],
+    "artikel": [("artikel_id",), ("name",)],
     "angebote": [("angebot_id",), ("lieferant_id", "artikel_id")],
     "bestellungen": [("bestell_id",)],
 }
-# Fremdschlüssel: Spalte -> Tabelle, in der die ID existieren muss
-VERWEISE = {"lieferant_id": "lieferanten", "artikel_id": "artikel"}
+# Fremdschlüssel: Spalte -> (Tabelle, in der die ID existieren muss, Tabellen, die sie verwenden)
+VERWEISE = {
+    "lieferant_id": ("lieferanten", ("angebote", "bestellungen")),
+    "artikel_id": ("artikel", ("angebote", "bestellungen", "szenarien")),
+}
 
 
 @dataclass(frozen=True)
 class Fehler:
     tabelle: str
-    zeile: int | None  # Zeilennummer wie in Excel, None = betrifft die ganze Tabelle
+    zeile: int | None  # Zeilennummer wie in Excel, None = ganze Tabelle oder Formular
     meldung: str
 
 
 @dataclass
 class Rohtabelle:
     spalten: list[str]
-    zeilen: list[tuple[int, dict]]  # (Zeilennummer, {Spalte: Rohwert})
+    zeilen: list[tuple[int | None, dict]]  # (Zeilennummer, {Spalte: Rohwert})
 
 
 class DateiFehler(Exception):
@@ -235,9 +238,9 @@ def _pruefe_duplikate(tabelle: str, zeilen: list[tuple[int, dict]]) -> list[Fehl
                 continue  # Wert fehlt oder ist ungültig, das ist schon gemeldet
             wert = tuple(zeile[name] for name in schluessel)
             if wert in gesehen:
+                ort = f"steht schon in Zeile {gesehen[wert]}" if gesehen[wert] else "gibt es schon"
                 fehler.append(Fehler(
-                    tabelle, nummer,
-                    f"Duplikat: {' + '.join(schluessel)} „{' + '.join(wert)}“ steht schon in Zeile {gesehen[wert]}",
+                    tabelle, nummer, f"Duplikat: {' + '.join(schluessel)} „{' + '.join(wert)}“ {ort}",
                 ))
             else:
                 gesehen[wert] = nummer
@@ -254,9 +257,9 @@ def _pruefe_verweise(
         return set(datenbank.abfrage(conn, f"tabelle_{tabelle}")[spalte])
 
     fehler = []
-    for spalte, eltern in VERWEISE.items():
+    for spalte, (eltern, verwendet_in) in VERWEISE.items():
         bekannt = ids(eltern, spalte)
-        for tabelle in ("angebote", "bestellungen"):
+        for tabelle in verwendet_in:
             if tabelle in geprueft:
                 fehler += [
                     Fehler(tabelle, nummer, f"{spalte}: „{zeile[spalte]}“ gibt es nicht in {eltern}")

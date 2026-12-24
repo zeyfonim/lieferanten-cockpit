@@ -1,0 +1,177 @@
+"""Entscheidungsvorlage als PDF: genau eine Seite für die Geschäftsführung."""
+
+from datetime import date
+from pathlib import Path
+
+from fpdf import FPDF
+
+from src import auswertung
+from src import format_de as f
+from src import kalkulation as kalk
+from src.diagramme import BAUSTEIN_FARBEN
+
+SCHRIFTEN = Path(__file__).parent.parent / "assets" / "schriften"
+RAND = 18
+BREITE = 210 - 2 * RAND
+UNTERKANTE = 297 - 14
+MAX_LIEFERANTEN = 6
+AKZENT, TEXT, LEISE, LINIE = (31, 78, 121), (28, 36, 48), (91, 101, 115), (200, 206, 213)
+
+
+class _Seite(FPDF):
+    """Eine A4-Seite. groesse verkleinert Schrift und Abstände, falls der Inhalt zu lang ist."""
+
+    def __init__(self, groesse: float):
+        super().__init__(format="A4")
+        self.groesse = groesse
+        self.add_font("Source", "", SCHRIFTEN / "SourceSansPro-Regular.ttf")
+        self.add_font("Source", "B", SCHRIFTEN / "SourceSansPro-Bold.ttf")
+        self.set_margins(RAND, 16, RAND)
+        self.set_auto_page_break(False)
+        self.add_page()
+
+    def schrift(self, punkt: float, fett: bool = False, farbe=TEXT) -> None:
+        self.set_font("Source", "B" if fett else "", punkt * self.groesse)
+        self.set_text_color(*farbe)
+
+    def absatz(self, text: str, punkt: float = 10, fett: bool = False, farbe=TEXT) -> None:
+        self.schrift(punkt, fett, farbe)
+        self.multi_cell(BREITE, punkt * 0.48 * self.groesse, f.geschuetzt(text), align="L", new_x="LMARGIN", new_y="NEXT")
+
+    def abstand(self, mm: float) -> None:
+        self.ln(mm * self.groesse)
+
+    def ueberschrift(self, text: str) -> None:
+        self.abstand(4.5)
+        self.absatz(text, 12, fett=True, farbe=AKZENT)
+        self.abstand(1)
+
+    def passend(self, text: str, breite: float) -> str:
+        """Kürzt einen Text mit … auf die Spaltenbreite."""
+        if self.get_string_width(text) <= breite:
+            return text
+        while text and self.get_string_width(text + "…") > breite:
+            text = text[:-1]
+        return text.rstrip() + "…"
+
+
+def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float]) -> None:
+    spalten = [("Lieferant", 42), ("Angebot", 21), ("Einstandspreis", 25), ("Gesamtkosten", 27),
+               ("Nutzwert", 17), ("Lieferzeit", 18), ("Mindestmenge", 24)]
+    zeilen = [
+        [k.angebot.lieferant, f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, 4),
+         f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2),
+         f"{f.zahl(k.angebot.lieferzeit_tage)} Tage", f.zahl(k.angebot.mindestmenge) + ("" if k.lieferbar else " *")]
+        for k in kalkulationen
+    ]
+    hoehe = 6 * pdf.groesse
+    pdf.set_draw_color(*LINIE)
+    for nummer, zeile in enumerate([[name for name, _ in spalten], *zeilen]):
+        pdf.schrift(9, fett=nummer < 2, farbe=LEISE if nummer == 0 else TEXT)  # Kopf und Empfehlung fett
+        for i, (text, (_, breite)) in enumerate(zip(zeile, spalten)):
+            pdf.cell(breite, hoehe, pdf.passend(text, breite - 2), border="B", align="L" if i == 0 else "R")
+        pdf.ln(hoehe)
+    if any(not k.lieferbar for k in kalkulationen):
+        pdf.abstand(1)
+        pdf.absatz("* Die geplante Menge liegt unter der Mindestmenge, nicht lieferbar.", 8, farbe=LEISE)
+
+
+def _diagramm(pdf: _Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
+    """Gestapelte Balken aus Rechtecken: Zusammensetzung des Einstandspreises."""
+    beschriftung, wertbreite = 46, 18
+    massstab = (BREITE - beschriftung - wertbreite) / max(k.einstandspreis for k in kalkulationen)
+    farben = {name: tuple(int(hexwert[i:i + 2], 16) for i in (1, 3, 5)) for name, hexwert in BAUSTEIN_FARBEN.items()}
+
+    pdf.schrift(8.5, farbe=LEISE)
+    x, y = RAND + 1, pdf.get_y()
+    for name, farbe in farben.items():
+        pdf.set_fill_color(*farbe)
+        pdf.rect(x, y + 0.8, 2.6, 2.6, style="F")
+        pdf.text(x + 3.8, y + 3.1, name)
+        x += 3.8 + pdf.get_string_width(name) + 6
+    pdf.set_y(y + 5.5)
+
+    for k in kalkulationen:
+        y, balken = pdf.get_y(), 4.6 * pdf.groesse
+        pdf.schrift(9)
+        pdf.cell(beschriftung, balken, pdf.passend(k.angebot.lieferant, beschriftung - 3))
+        x = RAND + beschriftung
+        for name, wert in kalk.kostenanteile_je_stueck(k).items():
+            breite = wert * massstab
+            if breite > 0.35:  # schmaler wäre nur eine Linie
+                pdf.set_fill_color(*farben[name])
+                pdf.rect(x, y, breite - 0.3, balken, style="F")
+            x += breite
+        pdf.set_xy(x + 1, y)
+        pdf.schrift(9, fett=True)
+        pdf.cell(wertbreite, balken, f.euro(k.einstandspreis))
+        pdf.set_xy(RAND, y + balken + 1.8 * pdf.groesse)
+
+
+def _aufzaehlung(pdf: _Seite, saetze: list[str]) -> None:
+    for satz in saetze:
+        pdf.schrift(9.5)
+        hoehe = 4.6 * pdf.groesse
+        pdf.cell(4, hoehe, "•")
+        pdf.multi_cell(BREITE - 4, hoehe, f.geschuetzt(satz), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.abstand(0.6)
+
+
+def erstellen(
+    artikel: str, menge: int, kurs: float, frachtfaktor: float,
+    kalkulationen: list[kalk.Kalkulation], nutzwerte: list[kalk.Nutzwert], gewichte: dict[str, float],
+    risiken: list[str], datum: date | None = None,
+) -> bytes:
+    """Mindestens ein Lieferant muss die Menge liefern können."""
+    reihe = kalk.rangfolge(kalkulationen)
+    if not reihe:
+        raise ValueError("Ohne lieferbaren Lieferanten gibt es keine Empfehlung.")
+    alle = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
+    gezeigt = alle[:MAX_LIEFERANTEN]
+    punkte = {n.kalkulation.angebot.lieferant_id: n.gesamt for n in nutzwerte}
+    prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}
+    annahmen = [
+        f"Wechselkurs 1 EUR = {f.kurs(kurs)} USD, Frachtfaktor {f.zahl(frachtfaktor, 1)}, "
+        f"Zahlung mit Skonto, wo es angeboten wird.",
+        "Einstandspreis ohne Umsatzsteuer, mit Fracht, Zoll und Abwicklung. Einfuhrumsatzsteuer nicht enthalten.",
+        f"Nutzwert von 0 bis 10: Preis {prozent['preis']}, Lieferzeit {prozent['lieferzeit']}, "
+        f"Qualität {prozent['qualitaet']}, Risiko {prozent['risiko']}.",
+    ]
+
+    # Wird der Inhalt zu lang, wird alles schrittweise kleiner, damit es eine Seite bleibt.
+    for groesse in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6):
+        pdf = _Seite(groesse)
+        pdf.set_title(f"Entscheidungsvorlage {artikel}")
+        pdf.absatz(f"Entscheidungsvorlage: {artikel}", 19, fett=True)
+        pdf.absatz(f"Geplante Bestellung: {f.zahl(menge)} Stück. Stand: "
+                   f"{(datum or date.today()).strftime('%d.%m.%Y')}", 10, farbe=LEISE)
+
+        pdf.ueberschrift("Empfehlung")
+        pdf.absatz(auswertung.empfehlung(kalkulationen), 13, fett=True)
+        pdf.abstand(1)
+        if len(reihe) > 1 and len(kalk.guenstigste(kalkulationen)) == 1:
+            ersparnis = reihe[1].gesamtkosten - reihe[0].gesamtkosten
+            pdf.absatz(f"Bei dieser Bestellung sparen wir {f.euro(ersparnis)} gegenüber {reihe[1].angebot.lieferant}.")
+        hinweis = auswertung.nutzwert_hinweis(kalkulationen, nutzwerte)
+        if hinweis:
+            pdf.absatz(hinweis)
+
+        pdf.ueberschrift("Vergleich der Lieferanten")
+        _tabelle(pdf, gezeigt, punkte)
+        if len(alle) > len(gezeigt):
+            pdf.abstand(1)
+            pdf.absatz(f"{len(alle) - len(gezeigt)} weitere Lieferanten sind hier nicht dargestellt.", 8, farbe=LEISE)
+
+        pdf.ueberschrift("Zusammensetzung des Einstandspreises (Euro je Stück)")
+        _diagramm(pdf, gezeigt)
+        pdf.ueberschrift("Risiken und offene Punkte")
+        _aufzaehlung(pdf, risiken)
+        pdf.ueberschrift("Annahmen")
+        _aufzaehlung(pdf, annahmen)
+        if pdf.get_y() <= UNTERKANTE:
+            break
+
+    pdf.set_y(297 - 12)
+    pdf.schrift(8, farbe=LEISE)
+    pdf.cell(BREITE, 4, "Erstellt mit dem Lieferanten-Cockpit.")
+    return bytes(pdf.output())

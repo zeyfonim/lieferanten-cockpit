@@ -1,4 +1,4 @@
--- Vier Tabellen: Stammdaten (lieferanten, artikel), Angebote und Bestellhistorie.
+-- Stammdaten (lieferanten, artikel), Angebote, Bestellhistorie und gespeicherte Szenarien.
 -- STRICT sorgt dafür, dass SQLite die Datentypen wirklich prüft.
 
 CREATE TABLE IF NOT EXISTS lieferanten (
@@ -41,4 +41,20 @@ CREATE TABLE IF NOT EXISTS bestellungen (
     stueckpreis_eur    REAL NOT NULL CHECK (stueckpreis_eur > 0),
     verzug_tage        INTEGER NOT NULL CHECK (verzug_tage >= 0),
     reklamation_stueck INTEGER NOT NULL CHECK (reklamation_stueck BETWEEN 0 AND menge)
+) STRICT;
+
+-- Gespeicherte Szenarien: nur die Eingaben. Gerechnet wird immer mit den aktuellen Angeboten.
+CREATE TABLE IF NOT EXISTS szenarien (
+    szenario_id  INTEGER PRIMARY KEY,
+    name         TEXT NOT NULL UNIQUE CHECK (name <> ''),
+    artikel_id   TEXT NOT NULL REFERENCES artikel (artikel_id),
+    menge        INTEGER NOT NULL CHECK (menge >= 1),
+    kurs         REAL NOT NULL CHECK (kurs > 0),
+    frachtfaktor REAL NOT NULL CHECK (frachtfaktor >= 0)
+) STRICT;
+
+-- Feste Farbnummer je Lieferant. So bleibt die Farbe gleich, wenn ein anderer gelöscht wird.
+CREATE TABLE IF NOT EXISTS lieferant_farben (
+    lieferant_id TEXT PRIMARY KEY,
+    nummer       INTEGER NOT NULL
 ) STRICT;

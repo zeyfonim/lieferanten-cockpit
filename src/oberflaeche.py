@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from src import datenbank, diagramme
+from src import datenbank, diagramme, gestaltung
 from src import format_de as f
 from src import kalkulation as kalk
 
@@ -12,91 +12,65 @@ DEMO_HINWEIS = "Demodaten: Lieferanten, Preise, Zollsätze und Bestellungen sind
 KRITERIEN = {
     "preis": "Preis", "lieferzeit": "Lieferzeit", "qualitaet": "Qualität", "risiko": "Risiko",
 }
+MAX_MENGE = 100_000_000
+KEINER_LIEFERT = "Bei dieser Menge kann kein Lieferant liefern"
 
 
 @dataclass
-class Szenario:
-    """Die Auswahl in der Seitenleiste und die passenden Angebote."""
-    artikel_id: str
-    artikel: str
+class Eingaben:
+    """Menge, Kurs und Fracht aus der Seitenleiste."""
     menge: int
     kurs: float
     frachtfaktor: float
+
+    def text(self) -> str:
+        return (f"{f.zahl(self.menge)} Stück, 1 EUR = {f.kurs(self.kurs)} USD, "
+                f"Frachtfaktor {f.zahl(self.frachtfaktor, 1)}")
+
+
+@dataclass
+class Szenario(Eingaben):
+    """Die Eingaben mit dem gewählten Artikel und seinen Angeboten."""
+    artikel_id: str
+    artikel: str
     angebote: list[kalk.Angebot]
     farben: dict[str, str]
 
     def kalkulationen(self) -> list[kalk.Kalkulation]:
-        return [
-            kalk.kalkuliere(a, self.menge, self.kurs, self.frachtfaktor) for a in self.angebote
-        ]
+        return kalkulieren(self.angebote, self)
 
 
-def merken(name: str, startwert):
-    """Hält eine Eingabe beim Seitenwechsel fest.
+def kalkulieren(angebote: list[kalk.Angebot], eingaben: Eingaben) -> list[kalk.Kalkulation]:
+    return [kalk.kalkuliere(a, eingaben.menge, eingaben.kurs, eingaben.frachtfaktor) for a in angebote]
+
+
+# -------------------------------------------------------------------- Zustand
+
+def merken(name: str, startwert, erlaubt=None):
+    """Hält eine Eingabe beim Seitenwechsel fest. Rückgabe: Schlüssel fürs Widget.
 
     Streamlit vergisst Widgets, die auf der nächsten Seite nicht vorkommen. Deshalb
-    liegt jeder Wert zusätzlich unter 'wert_<name>'. Rückgabe: Schlüssel fürs Widget.
+    liegt jeder Wert zusätzlich unter 'wert_<name>'. erlaubt: gültige Optionen; was es
+    nach dem Löschen nicht mehr gibt, wird aus der Auswahl entfernt.
     """
     schluessel = f"eingabe_{name}"
-    if schluessel not in st.session_state:
-        st.session_state[schluessel] = st.session_state.get(f"wert_{name}", startwert)
-    st.session_state[f"wert_{name}"] = st.session_state[schluessel]
+    wert = st.session_state.get(schluessel, st.session_state.get(f"wert_{name}", startwert))
+    if erlaubt is not None:
+        if isinstance(wert, list):
+            wert = [w for w in wert if w in erlaubt]
+        elif wert not in erlaubt:
+            wert = startwert
+    st.session_state[schluessel] = st.session_state[f"wert_{name}"] = wert
     return schluessel
 
 
-def lieferanten_farben(conn) -> dict[str, str]:
-    ids = datenbank.abfrage(conn, "tabelle_lieferanten")["lieferant_id"]
-    return diagramme.farben_je_lieferant(list(ids))
-
-
-def seitenleiste(conn) -> Szenario:
-    """Zeigt die Eingaben und liefert das gewählte Szenario."""
-    artikel = datenbank.abfrage(conn, "tabelle_artikel").set_index("artikel_id")["name"].to_dict()
-    if st.session_state.get("wert_artikel") not in artikel:  # z. B. nach einem Import
-        st.session_state.pop("wert_artikel", None)
-        st.session_state.pop("eingabe_artikel", None)
-
-    with st.sidebar:
-        st.subheader("Szenario")
-        artikel_id = st.selectbox(
-            "Artikel", list(artikel), format_func=artikel.get, key=merken("artikel", next(iter(artikel)))
-        )
-        menge = st.number_input(
-            "Menge (Stück)", min_value=1, max_value=1_000_000, step=100,
-            key=merken("menge", kalk.BASIS_MENGE),
-        )
-        kurs_text = st.text_input(
-            "Wechselkurs (1 EUR = … USD)", key=merken("kurs", f.zahl(kalk.BASIS_KURS, 2)),
-            help="Manuelle Eingabe, zum Beispiel 1,15. Ein kleinerer Wert bedeutet: Der Dollar wird teurer.",
-        )
-        frachtfaktor = st.select_slider(
-            "Frachtfaktor", [i / 10 for i in range(0, 51)],
-            format_func=lambda x: f"× {f.zahl(x, 1)}", key=merken("fracht", kalk.BASIS_FRACHTFAKTOR),
-            help="1,0 = normale Fracht, 2,0 = doppelte Fracht. Wirkt nur auf Lieferanten außerhalb der EU.",
-        )
-        try:
-            kurs = f.zahl_lesen(kurs_text)
-            if not 0.1 <= kurs <= 10:
-                raise ValueError("Der Wechselkurs muss zwischen 0,10 und 10,00 liegen")
-        except ValueError as fehler:
-            st.error(f"{fehler}.")
-            kurs = None
-        st.caption(DEMO_HINWEIS)
-
-    if kurs is None:
-        st.warning("Bitte links einen gültigen Wechselkurs eingeben.")
-        st.stop()
-
-    daten = datenbank.abfrage(conn, "angebote_zum_artikel", {"artikel_id": artikel_id})
-    angebote = [kalk.Angebot(**zeile) for zeile in daten.to_dict("records")]
-    if not angebote:
-        st.info(f"Für {artikel[artikel_id]} liegt kein Angebot vor.")
-        st.stop()
-
-    return Szenario(
-        artikel_id, artikel[artikel_id], int(menge), kurs, frachtfaktor, angebote,
-        lieferanten_farben(conn),
-    )
+def szenario_uebernehmen(artikel_id: str, menge: int, kurs: float, frachtfaktor: float) -> None:
+    """Setzt die Eingaben links. Nur als on_click aufrufen, sonst verbietet es Streamlit."""
+    kurs_text = f.zahl(kurs, 6).rstrip("0")
+    werte = {"artikel": artikel_id, "menge": str(menge), "kurs": kurs_text + "0" * kurs_text.endswith(","),
+             "fracht": frachtfaktor}
+    for name, wert in werte.items():
+        st.session_state[f"eingabe_{name}"] = st.session_state[f"wert_{name}"] = wert
 
 
 def aktuelle_gewichte() -> dict[str, float]:
@@ -105,6 +79,104 @@ def aktuelle_gewichte() -> dict[str, float]:
         kriterium: st.session_state.get(f"wert_gewicht_{kriterium}", round(standard * 100)) / 100
         for kriterium, standard in kalk.STANDARD_GEWICHTE.items()
     }
+
+
+# ---------------------------------------------------------------------- Laden
+
+def lieferanten_farben(conn) -> dict[str, str]:
+    return diagramme.farben_je_lieferant(datenbank.farbnummern(conn))
+
+
+def artikelnamen(conn) -> dict[str, str]:
+    return datenbank.abfrage(conn, "tabelle_artikel").set_index("artikel_id")["name"].to_dict()
+
+
+def angebote_laden(conn, artikel_id: str) -> list[kalk.Angebot]:
+    daten = datenbank.abfrage(conn, "angebote_zum_artikel", {"artikel_id": artikel_id})
+    return [kalk.Angebot(**zeile) for zeile in daten.to_dict("records")]
+
+
+# --------------------------------------------------------------- Seitenleiste
+
+def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: int):
+    """Liest eine Zahl aus einem Textfeld. Bei einem Fehler: Meldung zeigen und None."""
+    try:
+        wert = leser(text)
+        if not grenzen[0] <= wert <= grenzen[1]:
+            unten, oben = (f.zahl(g, stellen) for g in grenzen)
+            raise ValueError(f"{name} muss zwischen {unten} und {oben} liegen")
+        return wert
+    except ValueError as fehler:
+        st.error(f"{fehler}.")
+        return None
+
+
+def _eingaben_anzeigen() -> Eingaben:
+    with st.sidebar:
+        menge_text = st.text_input(
+            "Menge (Stück)", key=merken("menge", str(kalk.BASIS_MENGE)),
+            help="Stückzahl einer Bestellung, zum Beispiel 1000.",
+        )
+        menge = _lesen(f.ganzzahl_lesen, menge_text, (1, MAX_MENGE), "Die Menge", 0)
+        kurs_text = st.text_input(
+            "Wechselkurs (1 EUR = … USD)", key=merken("kurs", f.zahl(kalk.BASIS_KURS, 2)),
+            help="Zum Beispiel 1,15. Ein kleinerer Wert bedeutet: Einkauf in Dollar wird teurer.",
+        )
+        kurs = _lesen(f.zahl_lesen, kurs_text, kalk.KURS_GRENZEN, "Der Wechselkurs", 2)
+        frachtfaktor = st.select_slider(
+            "Frachtfaktor", [i / 10 for i in range(0, 51)],
+            format_func=lambda x: f"× {f.zahl(x, 1)}", key=merken("fracht", kalk.BASIS_FRACHTFAKTOR),
+            help=gestaltung.GLOSSAR["Frachtfaktor"] + " Wirkt nur auf Lieferanten außerhalb der EU.",
+        )
+        st.caption(DEMO_HINWEIS)
+    if menge is None or kurs is None:
+        gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie links das rot markierte Feld.")
+        st.stop()
+    return Eingaben(menge, kurs, frachtfaktor)
+
+
+def eingaben() -> Eingaben:
+    """Seitenleiste ohne Artikelwahl, für Seiten über alle Artikel."""
+    with st.sidebar:
+        st.subheader("Annahmen", anchor=False)
+    return _eingaben_anzeigen()
+
+
+def szenario_waehlen(conn, titel: str) -> Szenario:
+    """Seitenleiste mit Artikelwahl. Zeigt den Seitentitel und bricht ab, wenn Daten fehlen."""
+    artikel = artikelnamen(conn)
+    if not artikel:
+        gestaltung.kopf(titel)
+        gestaltung.leer("Noch keine Artikel", "Legen Sie auf der Seite „Daten“ Lieferanten, Artikel und "
+                                              "Angebote an oder laden Sie dort die Demodaten.")
+        st.stop()
+    with st.sidebar:
+        st.subheader("Szenario", anchor=False)
+        artikel_id = st.selectbox(
+            "Artikel", list(artikel), format_func=artikel.get,
+            key=merken("artikel", next(iter(artikel)), erlaubt=artikel),
+        )
+    werte = _eingaben_anzeigen()
+    gestaltung.kopf(titel, f"{artikel[artikel_id]}, {werte.text()}")
+    angebote = angebote_laden(conn, artikel_id)
+    if not angebote:
+        gestaltung.leer(f"Für {artikel[artikel_id]} liegt kein Angebot vor",
+                        "Legen Sie auf der Seite „Daten“ ein Angebot an oder wählen Sie links einen anderen Artikel.")
+        st.stop()
+    return Szenario(
+        werte.menge, werte.kurs, werte.frachtfaktor, artikel_id, artikel[artikel_id], angebote,
+        lieferanten_farben(conn),
+    )
+
+
+# ---------------------------------------------------------------------- Texte
+
+def keiner_liefert(angebote: list[kalk.Angebot]) -> None:
+    kleinste = min(angebote, key=lambda a: a.mindestmenge)
+    gestaltung.antwort(
+        f"{KEINER_LIEFERT}.",
+        f"Die kleinste Mindestmenge hat {kleinste.lieferant} mit {f.zahl(kleinste.mindestmenge)} Stück.",
+    )
 
 
 def break_even_text(ergebnis: kalk.BreakEven, mindestmenge: int) -> str:
@@ -126,5 +198,5 @@ def break_even_text(ergebnis: kalk.BreakEven, mindestmenge: int) -> str:
     }[ergebnis.status]
 
 
-def mindestmenge_hinweis(k: kalk.Kalkulation) -> str:
-    return "" if k.lieferbar else f"Unter Mindestmenge ({f.zahl(k.angebot.mindestmenge)} Stück)"
+def lieferbar_text(k: kalk.Kalkulation) -> str:
+    return "ja" if k.lieferbar else f"nein, erst ab {f.zahl(k.angebot.mindestmenge)} Stück"

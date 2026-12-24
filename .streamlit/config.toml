@@ -1,12 +1,27 @@
 [theme]
 base = "light"
 primaryColor = "#1f4e79"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f5f6f8"
+textColor = "#1c2430"
+borderColor = "#dfe3e8"
+baseFontSize = 15
+headingFontSizes = ["1.9rem", "1.25rem", "1.1rem"]
+headingFontWeights = [700, 600, 600]
+baseRadius = "6px"
+buttonRadius = "6px"
+showWidgetBorder = true
+
+[theme.sidebar]
+backgroundColor = "#f5f6f8"
+secondaryBackgroundColor = "#ffffff"
 
 [browser]
 gatherUsageStats = false
 
 [client]
-toolbarMode = "viewer"
+toolbarMode = "minimal"
+showErrorDetails = "none"
 
 [server]
 maxUploadSize = 10

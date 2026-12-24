@@ -4,6 +4,8 @@ import re
 from datetime import date
 
 MONATE = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
+MONATE_LANG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+               "Oktober", "November", "Dezember"]
 
 
 def zahl(wert: float, stellen: int = 0) -> str:
@@ -18,9 +20,25 @@ def euro(wert: float, stellen: int = 2) -> str:
     return f"{zahl(wert, stellen)} €"
 
 
+def kurs(wert: float) -> str:
+    """Mindestens zwei, höchstens vier Nachkommastellen: 1.15 -> '1,15', 1.3252 -> '1,3252'"""
+    ganze, stellen = zahl(wert, 4).split(",")
+    return f"{ganze},{stellen.rstrip('0').ljust(2, '0')}"
+
+
+def geschuetzt(text: str) -> str:
+    """Geschützte Leerzeichen, damit '6,7 %' oder '2,47 €' nicht am Zeilenende getrennt wird."""
+    return re.sub(r"(?<=[\d…]) (?=[%€])", "\u00a0", text)
+
+
 def prozent(anteil: float, stellen: int = 1) -> str:
     """0.067 -> '6,7 %'"""
     return f"{zahl(anteil * 100, stellen)} %"
+
+
+def anzahl(wert: int, einzahl: str, mehrzahl: str) -> str:
+    """1 -> '1 Bestellung', 1200 -> '1.200 Bestellungen'"""
+    return f"{zahl(wert)} {einzahl if wert == 1 else mehrzahl}"
 
 
 def mit_vorzeichen(wert: float, formatierung, *argumente) -> str:
@@ -35,10 +53,18 @@ def datum(iso_text: str) -> str:
     return date.fromisoformat(iso_text).strftime("%d.%m.%Y")
 
 
-def monat(iso_monat: str) -> str:
-    """'2026-03' -> 'Mär 2026'"""
+def monat(iso_monat: str, lang: bool = False) -> str:
+    """'2026-03' -> 'Mär 2026' oder 'März 2026'"""
     jahr, nummer = iso_monat.split("-")
-    return f"{MONATE[int(nummer) - 1]} {jahr}"
+    return f"{(MONATE_LANG if lang else MONATE)[int(nummer) - 1]} {jahr}"
+
+
+def ganzzahl_lesen(text: str) -> int:
+    """Liest eine Stückzahl. Hier ist '1.000' eindeutig, weil es keine halben Stücke gibt."""
+    text = text.strip()
+    if re.fullmatch(r"\d+|\d{1,3}(\.\d{3})+", text):
+        return int(text.replace(".", ""))
+    raise ValueError(f"„{text}“ ist keine ganze Zahl" if text else "Bitte eine Zahl eingeben")
 
 
 def zahl_lesen(text: str) -> float:

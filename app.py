@@ -4,10 +4,14 @@ import logging
 
 import streamlit as st
 
+from src import gestaltung
+
 st.set_page_config(page_title="Lieferanten-Cockpit", layout="wide")
+gestaltung.einrichten()
 
 seite = st.navigation([
-    st.Page("pages/vergleich.py", title="Vergleich", default=True),
+    st.Page("pages/uebersicht.py", title="Übersicht", default=True),
+    st.Page("pages/vergleich.py", title="Vergleich"),
     st.Page("pages/szenarien.py", title="Szenarien"),
     st.Page("pages/nutzwertanalyse.py", title="Nutzwertanalyse"),
     st.Page("pages/einkaufsanalyse.py", title="Einkaufsanalyse"),

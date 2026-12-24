@@ -1,0 +1,90 @@
+"""Seite Übersicht: Wie steht der Einkauf da und wo lohnt sich ein genauer Blick?"""
+
+import streamlit as st
+
+from src import auswertung, datenbank, gestaltung, oberflaeche
+from src import format_de as f
+from src import kalkulation as kalk
+from src.gestaltung import Spalte
+
+with datenbank.verbindung() as conn:
+    werte = oberflaeche.eingaben()
+    artikel = oberflaeche.artikelnamen(conn)
+    angebote = {i: oberflaeche.angebote_laden(conn, i) for i in artikel}
+    farben = oberflaeche.lieferanten_farben(conn)
+    bestellungen = datenbank.abfrage(conn, "tabelle_bestellungen")
+    ohne_filter = datenbank.bestellfilter()
+    kennzahlen = datenbank.abfrage(conn, "kennzahlen", ohne_filter).iloc[0]
+    volumen = datenbank.abfrage(conn, "einkaufsvolumen_lieferant", ohne_filter)
+    verzug = datenbank.abfrage(conn, "lieferverzug_lieferant", ohne_filter)
+    reklamation = datenbank.abfrage(conn, "reklamationsquote_lieferant", ohne_filter)
+
+gestaltung.kopf("Übersicht", f"Annahmen: {werte.text()}")
+if not artikel:
+    gestaltung.leer("Noch keine Daten vorhanden", "Legen Sie auf der Seite „Daten“ Lieferanten, Artikel und "
+                                                  "Angebote an oder laden Sie dort die Demodaten.")
+    st.stop()
+
+# ------------------------------------------------------------------- Antwort
+kalkulationen = {i: oberflaeche.kalkulieren(angebote[i], werte) for i in artikel}
+guenstigste = {i: kalk.guenstigste(k) for i, k in kalkulationen.items()}
+gestaltung.antwort(auswertung.artikel_ueberblick(werte.menge, {artikel[i]: g for i, g in guenstigste.items()}))
+
+if not bestellungen.empty:
+    gestaltung.kennzahlen([
+        ("Einkaufsvolumen", f.euro(kennzahlen["volumen_eur"], 0),
+         f"{f.datum(kennzahlen['von'])} bis {f.datum(kennzahlen['bis'])}"),
+        ("Bestellungen", f.zahl(kennzahlen["bestellungen"]), f"bei {f.anzahl(len(volumen), 'Lieferant', 'Lieferanten')}"),
+        ("Lieferverzug", f"{f.zahl(kennzahlen['verzug_durchschnitt'], 1)} Tage", "Durchschnitt je Bestellung"),
+        ("Reklamationsquote", f.prozent(kennzahlen["reklamationsquote"]), "der gelieferten Stücke"),
+    ])
+
+# --------------------------------------------------------------- Je Artikel
+gestaltung.abschnitt("Bester Lieferant je Artikel")
+gewichte = oberflaeche.aktuelle_gewichte()
+zeilen, marken = [], []
+for i, name in artikel.items():
+    beste, reihe = guenstigste[i], kalk.rangfolge(kalkulationen[i])
+    if not beste:
+        zeilen.append([name, "kein Angebot" if not angebote[i] else "keiner lieferbar", "–", "–", "–"])
+        marken.append("transparent")
+        continue
+    if len(beste) > 1:
+        vorsprung = "gleich günstig"
+    elif len(reihe) == 1:
+        vorsprung = "einziger Anbieter"
+    else:
+        vorsprung = f.prozent(kalk.abstand_in_prozent(reihe[0].einstandspreis, reihe[1].einstandspreis))
+    nutzwert = "–"
+    if kalk.gewichte_gueltig(gewichte):
+        bester = kalk.bester_nutzwert(kalk.nutzwertanalyse(kalkulationen[i], gewichte))
+        nutzwert = f"{bester.kalkulation.angebot.lieferant} ({f.zahl(bester.gesamt, 2)})"
+    zeilen.append([name, auswertung.namen(k.angebot for k in beste), f.euro(beste[0].einstandspreis, 4),
+                   vorsprung, nutzwert])
+    marken.append(farben[beste[0].angebot.lieferant_id])
+
+gestaltung.tabelle(
+    [Spalte("Artikel"), Spalte("Günstigster Lieferant"), Spalte("Einstandspreis", True, "Einstandspreis"),
+     Spalte("Vorsprung zum Zweiten", True), Spalte("Höchster Nutzwert", begriff="Nutzwert")],
+    zeilen, farben=marken, farbspalte=1,
+)
+
+# ------------------------------------------------------------------ Aussagen
+gestaltung.abschnitt("Das fällt in den Bestellungen auf")
+if bestellungen.empty:
+    gestaltung.leer("Noch keine Bestellungen", "Importieren Sie auf der Seite „Daten“ Ihre Bestellhistorie, dann "
+                                               "erscheinen hier Kennzahlen und Auffälligkeiten.")
+    st.stop()
+einsparung = auswertung.einsparpotenzial(bestellungen, angebote, werte.kurs, werte.frachtfaktor)
+gestaltung.liste([satz for satz in (
+    auswertung.konzentration(volumen),
+    auswertung.einsparung_text(einsparung),
+    auswertung.zuverlaessigkeit(verzug, reklamation),
+) if satz])
+with st.expander("So werden die Einsparungen berechnet"):
+    st.write(
+        "Jede bisherige Bestellung wird mit derselben Menge noch einmal gerechnet: beim tatsächlichen Lieferanten "
+        "und beim günstigsten, der die Menge liefern kann. Beide Seiten verwenden die heutigen Angebote und die "
+        "Annahmen links. Lieferzeit und Qualität sind nicht berücksichtigt."
+    )
+gestaltung.begriffe("Einstandspreis", "Nutzwert", "Lieferverzug", "Reklamationsquote")

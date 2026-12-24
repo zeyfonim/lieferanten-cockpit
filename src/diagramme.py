@@ -6,11 +6,11 @@ import plotly.graph_objects as go
 
 from src import format_de as f
 from src import kalkulation as kalk
+from src.gestaltung import LINIE as GITTER
+from src.gestaltung import TEXT, TEXT_LEISE
 
-AKZENT = "#1f4e79"
-TEXT = "#191919"
-TEXT_LEISE = "#666666"
-GITTER = "#e6e6e6"
+# Werkzeugleiste von Plotly ausblenden, Hinweise beim Zeigen bleiben
+EINSTELLUNGEN = {"displayModeBar": False}
 
 # Feste Reihenfolge; auch bei Farbfehlsichtigkeit unterscheidbar.
 LIEFERANTEN_FARBEN = [
@@ -27,22 +27,35 @@ BAUSTEIN_FARBEN = {
 }
 
 
-def farben_je_lieferant(lieferant_ids: list[str]) -> dict[str, str]:
-    """Jeder Lieferant bekommt nach seiner Position in der Stammdatenliste eine feste Farbe."""
+def farben_je_lieferant(nummern: dict[str, int]) -> dict[str, str]:
+    """Übersetzt die feste Farbnummer jedes Lieferanten in eine Farbe."""
     return {
-        lieferant_id: LIEFERANTEN_FARBEN[i] if i < len(LIEFERANTEN_FARBEN) else WEITERE_LIEFERANTEN
-        for i, lieferant_id in enumerate(lieferant_ids)
+        lieferant_id: LIEFERANTEN_FARBEN[n] if n < len(LIEFERANTEN_FARBEN) else WEITERE_LIEFERANTEN
+        for lieferant_id, n in nummern.items()
     }
+
+
+def kurz(name: str, laenge: int = 26) -> str:
+    """Sehr lange Namen würden das Diagramm zusammendrücken."""
+    return name if len(name) <= laenge else name[: laenge - 1].rstrip() + "…"
+
+
+def _achse_lieferanten(fig: go.Figure, ids: list[str], namen: list[str]) -> None:
+    """Die Achse arbeitet mit IDs, angezeigt werden die Namen (zwei gleiche wären sonst ein Balken)."""
+    fig.update_yaxes(
+        type="category", tickvals=ids, ticktext=[kurz(n) for n in namen],
+        categoryorder="array", categoryarray=ids[::-1], showgrid=False,
+    )
 
 
 def _stil(fig: go.Figure, hoehe: int, legende: bool) -> go.Figure:
     fig.update_layout(
         height=hoehe,
         separators=",.",  # deutsches Zahlenformat
-        font=dict(color=TEXT, size=13),
+        font=dict(color=TEXT, size=13, family='"Source Sans", sans-serif'),
         plot_bgcolor="white",
         paper_bgcolor="white",
-        margin=dict(l=10, r=20, t=40 if legende else 10, b=10),
+        margin=dict(l=10, r=20, t=44 if legende else 10, b=10),
         showlegend=legende,
         legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, traceorder="normal", title=None),
         hoverlabel=dict(bgcolor="white", font=dict(color=TEXT)),
@@ -55,26 +68,28 @@ def _stil(fig: go.Figure, hoehe: int, legende: bool) -> go.Figure:
 
 def kostenaufbau(kalkulationen: list[kalk.Kalkulation]) -> go.Figure:
     """Gestapelte Balken: Woraus besteht der Einstandspreis je Lieferant?"""
+    ids = [k.angebot.lieferant_id for k in kalkulationen]
     namen = [k.angebot.lieferant for k in kalkulationen]
     fig = go.Figure()
     for baustein, farbe in BAUSTEIN_FARBEN.items():
         werte = [kalk.kostenanteile_je_stueck(k)[baustein] for k in kalkulationen]
         fig.add_bar(
-            y=namen, x=werte, name=baustein, orientation="h",
+            y=ids, x=werte, name=baustein, orientation="h",
             marker=dict(color=farbe, line=dict(color="white", width=2)),
-            customdata=[f.euro(w, 4) for w in werte],
-            hovertemplate="%{y}<br>" + baustein + ": %{customdata}<extra></extra>",
+            customdata=[[f.euro(w, 4), n] for w, n in zip(werte, namen)],
+            hovertemplate="%{customdata[1]}<br>" + baustein + ": %{customdata[0]}<extra></extra>",
         )
     for k in kalkulationen:
         fig.add_annotation(
-            y=k.angebot.lieferant, x=k.einstandspreis, text=f"<b>{f.euro(k.einstandspreis)}</b>",
+            y=k.angebot.lieferant_id, x=k.einstandspreis, text=f"<b>{f.euro(k.einstandspreis)}</b>",
             showarrow=False, xanchor="left", xshift=6,
         )
     hoechster = max(k.einstandspreis for k in kalkulationen)
     fig.update_layout(barmode="stack")
-    fig.update_xaxes(range=[0, hoechster * 1.12], tickformat=",.2f", ticksuffix=" €")
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    return _stil(fig, 130 + 60 * len(kalkulationen), legende=True)
+    fig.update_xaxes(range=[0, hoechster * 1.12], tickformat=",.2f", ticksuffix=" €", nticks=7,
+                     title="Euro je Stück")
+    _achse_lieferanten(fig, ids, namen)
+    return _stil(fig, 130 + 46 * len(kalkulationen), legende=True)
 
 
 def _mengen_punkte(von: float, bis: float, anzahl: int = 160) -> list[int]:
@@ -85,13 +100,18 @@ def _mengen_punkte(von: float, bis: float, anzahl: int = 160) -> list[int]:
 
 def preis_nach_menge(
     angebote: list[kalk.Angebot], menge: int, kurs: float, frachtfaktor: float,
-    schnittpunkte: list[tuple[kalk.Angebot, kalk.Angebot, int]], farben: dict[str, str],
+    bereiche: list[kalk.Mengenbereich], farben: dict[str, str],
 ) -> go.Figure:
-    """Einstandspreis nach Menge; gepunktet = unter der Mindestmenge des Lieferanten."""
+    """Einstandspreis nach Menge; gepunktet = unter der Mindestmenge des Lieferanten.
+
+    Punkte markieren die Mengen, ab denen ein anderer Lieferant am günstigsten ist.
+    """
     def preis(angebot, stueck):
         return kalk.kalkuliere(angebot, stueck, kurs, frachtfaktor).einstandspreis
 
-    kritische_mengen = [m for _, _, m in schnittpunkte]
+    # Der erste Bereich mit einem Sieger ist nur der Beginn der Lieferbarkeit, kein Wechsel.
+    wechsel = [b for b in bereiche if b.sieger][1:]
+    kritische_mengen = [b.von for b in wechsel]
     von = max(1, min([100, menge] + [m // 2 for m in kritische_mengen]))
     bis = max([5000, menge * 2] + [m * 2 for m in kritische_mengen])
 
@@ -103,25 +123,30 @@ def preis_nach_menge(
                 continue
             mengen = _mengen_punkte(start, ende)
             fig.add_scatter(
-                x=mengen, y=[preis(a, m) for m in mengen], mode="lines", name=a.lieferant,
-                legendgroup=a.lieferant_id, showlegend=strich == "solid",
+                x=mengen, y=[preis(a, m) for m in mengen], mode="lines", name=kurz(a.lieferant),
+                legendgroup=a.lieferant_id, showlegend=strich == "solid" or grenze >= bis,
                 line=dict(color=farben[a.lieferant_id], width=2, dash=strich),
                 customdata=[[f.zahl(m), f.euro(preis(a, m), 4)] for m in mengen],
                 hovertemplate=f"{a.lieferant}<br>%{{customdata[0]}} Stück: %{{customdata[1]}}"
                               + (" (unter Mindestmenge)" if strich == "dot" else "")
                               + "<extra></extra>",
             )
-    for a, vergleich, stueck in schnittpunkte:
+    for i, bereich in enumerate(wechsel):
+        # Liegen zwei Punkte eng beieinander, steht jede zweite Beschriftung darunter.
+        eng = i > 0 and bereich.von / wechsel[i - 1].von < 2
         fig.add_scatter(
-            x=[stueck], y=[preis(vergleich, stueck)], mode="markers+text", showlegend=False,
-            text=[f"{f.zahl(stueck)} Stück"], textposition="top right", textfont=dict(color=TEXT),
+            x=[bereich.von], y=[preis(bereich.sieger[0], bereich.von)], mode="markers+text",
+            showlegend=False, text=[f"ab {f.zahl(bereich.von)}"], cliponaxis=False,
+            textposition="bottom left" if eng and i % 2 else "top right", textfont=dict(color=TEXT),
             marker=dict(color=TEXT, size=10, line=dict(color="white", width=2)),
-            hovertemplate=f"Break-even {a.lieferant} / {vergleich.lieferant}: "
-                          f"{f.zahl(stueck)} Stück<extra></extra>",
+            hovertemplate=f"Ab {f.zahl(bereich.von)} Stück: "
+                          f"{' und '.join(a.lieferant for a in bereich.sieger)}<extra></extra>",
         )
     fig.add_vline(x=menge, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
+    lage = math.log(menge / von) / math.log(bis / von)  # 0 = linker Rand, 1 = rechter Rand
     fig.add_annotation(
-        x=math.log10(menge), y=1, yref="paper", yanchor="top", xanchor="left", xshift=4,
+        x=math.log10(menge), y=1, yref="paper", yanchor="bottom",
+        xanchor="left" if lage < 0.15 else "right" if lage > 0.85 else "center",
         text=f"aktuell: {f.zahl(menge)} Stück", showarrow=False, font_color=TEXT_LEISE,
     )
 
@@ -130,14 +155,18 @@ def preis_nach_menge(
     oben = max(preis(a, min(max(a.mindestmenge, von), bis)) for a in angebote)
     oben = max([oben] + [preis(a, menge) for a in angebote if menge >= a.mindestmenge])
     rand = (oben - unten) * 0.08 or unten * 0.05
-    marken = [m for z in range(8) for m in (10**z, 2 * 10**z, 5 * 10**z) if von <= m <= bis]
+    marken = [m for z in range(10) for m in (10**z, 2 * 10**z, 5 * 10**z) if von <= m <= bis]
+    if len(marken) > 9:  # bei sehr großen Mengen nur 1, 10, 100 ...
+        marken = [m for m in marken if str(m)[0] == "1"]
     fig.update_xaxes(
         type="log", range=[math.log10(von), math.log10(bis)], title="Bestellmenge (Stück)",
         tickvals=marken, ticktext=[f.zahl(m) for m in marken],
     )
     fig.update_yaxes(range=[unten - rand, oben + rand], tickformat=",.2f", ticksuffix=" €",
                      title="Einstandspreis je Stück")
-    return _stil(fig, 440, legende=True)
+    _stil(fig, 440, legende=True)
+    fig.update_layout(margin_t=70, legend_y=1.08)
+    return fig
 
 
 def balken_je_lieferant(
@@ -147,28 +176,33 @@ def balken_je_lieferant(
     """Ein Balken je Lieferant, direkt beschriftet. beschriftung formatiert den Wert."""
     texte = [beschriftung(w) for w in werte]
     fig = go.Figure(go.Bar(
-        y=namen, x=werte, orientation="h", marker_color=[farben[i] for i in ids],
+        y=ids, x=werte, orientation="h", marker_color=[farben[i] for i in ids], customdata=namen,
         text=texte, textposition="outside", textfont_color=TEXT, cliponaxis=False,
-        hovertemplate="%{y}: %{text}<extra></extra>",
+        hovertemplate="%{customdata}: %{text}<extra></extra>",
     ))
-    fig.update_xaxes(range=[0, obergrenze or (max(werte) or 1) * 1.2], showticklabels=False, showgrid=False)
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    return _stil(fig, 50 + 50 * len(ids), legende=False)
+    fig.update_xaxes(range=[0, obergrenze or (max(werte) or 1) * 1.25], showticklabels=False, showgrid=False)
+    _achse_lieferanten(fig, ids, namen)
+    return _stil(fig, 40 + 42 * len(ids), legende=False)
 
 
 def volumen_je_monat(
     monate: list[str], reihen: list[tuple[str, str, list[float]]], farben: dict[str, str]
 ) -> go.Figure:
-    """Gestapelte Säulen je Monat. reihen: (lieferant_id, Name, Werte je Monat)."""
+    """Gestapelte Säulen je Monat ('2026-03'). reihen: (lieferant_id, Name, Werte je Monat)."""
     fig = go.Figure()
     for lieferant_id, name, werte in reihen:
         fig.add_bar(
-            x=monate, y=werte, name=name,
+            x=monate, y=werte, name=kurz(name),
             marker=dict(color=farben[lieferant_id], line=dict(color="white", width=2)),
-            customdata=[f.euro(w) for w in werte],
-            hovertemplate="%{x}<br>" + name + ": %{customdata}<extra></extra>",
+            customdata=[[f.euro(w), f.monat(m)] for w, m in zip(werte, monate)],
+            hovertemplate="%{customdata[1]}<br>" + name + ": %{customdata[0]}<extra></extra>",
         )
     fig.update_layout(barmode="stack")
-    fig.update_xaxes(type="category", showgrid=False)
-    fig.update_yaxes(tickformat=",.0f", ticksuffix=" €")
+    # Bei langen Zeiträumen nur jeden zweiten, dritten ... Monat beschriften
+    gezeigt = monate[:: math.ceil(len(monate) / 12)]
+    fig.update_xaxes(
+        type="category", showgrid=False, tickangle=0, tickvals=gezeigt,
+        ticktext=[f.monat(m).replace(" ", "<br>") for m in gezeigt],
+    )
+    fig.update_yaxes(tickformat=",.0f", ticksuffix=" €", title="Einkaufsvolumen", nticks=6)
     return _stil(fig, 360, legende=True)
