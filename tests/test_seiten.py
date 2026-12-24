@@ -3,7 +3,8 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src import datenbank
+from src import datenbank, oberflaeche
+from src import kalkulation as kalk
 
 
 @pytest.fixture(autouse=True)
@@ -64,6 +65,30 @@ def test_szenarien_sieger_wechselt():
 @pytest.mark.parametrize("kurs", ["0,80", "1,60"])
 def test_szenarien_extremwerte(menge, kurs):
     seite("szenarien", wert_menge=menge, wert_kurs=kurs, wert_fracht=5.0)
+
+
+def test_szenarien_import_nur_bis_menge_guenstiger():
+    with datenbank.verbindung() as conn:
+        conn.execute("UPDATE lieferanten SET importfracht_fix = 0, lieferung_abwicklung_fix = 0 "
+                     "WHERE lieferant_id = 'L1'")
+        conn.execute("UPDATE angebote SET preis = 3 WHERE angebot_id = 'P1'")
+        conn.commit()
+    ergebnis = list(seite("szenarien").dataframe[0].value["Import ist"])
+    # v = (3 / 1,15 + 0,10) * 1,04 = 2,8170; 120 / (2,8170 - 2,35) = 256,9
+    assert ergebnis == [
+        "günstiger bis 256 Stück (nicht bestellbar, Mindestmenge 500 Stück)", "nie günstiger"]
+
+
+@pytest.mark.parametrize("ergebnis,text", [
+    (kalk.BreakEven("ab_menge", 1724), "nicht teurer ab 1.724 Stück"),
+    (kalk.BreakEven("ab_menge", 368), "nicht teurer ab 368 Stück (bestellbar erst ab 500 Stück)"),
+    (kalk.BreakEven("bis_menge", 1200), "günstiger bis 1.200 Stück"),
+    (kalk.BreakEven("immer"), "bei jeder Menge günstiger"),
+    (kalk.BreakEven("nie"), "nie günstiger"),
+    (kalk.BreakEven("gleich"), "bei jeder Menge gleich teuer"),
+])
+def test_break_even_text(ergebnis, text):
+    assert oberflaeche.break_even_text(ergebnis, 500) == text
 
 
 def test_nutzwertanalyse():

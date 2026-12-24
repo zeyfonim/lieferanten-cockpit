@@ -107,5 +107,24 @@ def aktuelle_gewichte() -> dict[str, float]:
     }
 
 
+def break_even_text(ergebnis: kalk.BreakEven, mindestmenge: int) -> str:
+    """Break-even als Text. Die Mindestmenge ist die des betrachteten Lieferanten."""
+    if ergebnis.status == "ab_menge":
+        text = f"nicht teurer ab {f.zahl(ergebnis.menge)} Stück"
+        if ergebnis.menge < mindestmenge:
+            text += f" (bestellbar erst ab {f.zahl(mindestmenge)} Stück)"
+        return text
+    if ergebnis.status == "bis_menge":
+        text = f"günstiger bis {f.zahl(ergebnis.menge)} Stück"
+        if ergebnis.menge < mindestmenge:
+            text += f" (nicht bestellbar, Mindestmenge {f.zahl(mindestmenge)} Stück)"
+        return text
+    return {
+        "immer": "bei jeder Menge günstiger",
+        "nie": "nie günstiger",
+        "gleich": "bei jeder Menge gleich teuer",
+    }[ergebnis.status]
+
+
 def mindestmenge_hinweis(k: kalk.Kalkulation) -> str:
     return "" if k.lieferbar else f"Unter Mindestmenge ({f.zahl(k.angebot.mindestmenge)} Stück)"

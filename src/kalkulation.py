@@ -64,7 +64,12 @@ class Kalkulation:
 
 @dataclass(frozen=True)
 class BreakEven:
-    """status: 'ab_menge' (dann ist menge gesetzt), 'immer' oder 'nie'."""
+    """Ergebnis des Vergleichs. menge ist nur bei 'ab_menge' und 'bis_menge' gesetzt.
+
+    ab_menge:  ab dieser Menge nicht teurer        bis_menge: bis zu dieser Menge günstiger
+    immer:     bei jeder Menge günstiger           nie:       bei keiner Menge günstiger
+    gleich:    bei jeder Menge gleich teuer
+    """
     status: str
     menge: int | None = None
 
@@ -167,17 +172,32 @@ def fixe_und_variable_kosten(
 def break_even(
     angebot: Angebot, vergleich: Angebot, kurs: float, frachtfaktor: float
 ) -> BreakEven:
-    """Ab welcher Menge ist `angebot` nicht teurer als `vergleich`?"""
+    """Bei welchen Mengen ist `angebot` günstiger als `vergleich`?"""
     fix_a, variabel_a = fixe_und_variable_kosten(angebot, kurs, frachtfaktor)
     fix_b, variabel_b = fixe_und_variable_kosten(vergleich, kurs, frachtfaktor)
 
-    if variabel_a >= variabel_b:
-        return BreakEven("nie")
-    if fix_a <= fix_b:
+    # Differenzen: positiv = `angebot` ist bei diesem Kostenteil teurer.
+    # Unterschiede unter einem Milliardstel Euro sind nur Gleitkomma-Ungenauigkeit.
+    mehr_fix = 0.0 if math.isclose(fix_a, fix_b, abs_tol=1e-9) else fix_a - fix_b
+    mehr_variabel = (
+        0.0 if math.isclose(variabel_a, variabel_b, abs_tol=1e-9) else variabel_a - variabel_b
+    )
+
+    if mehr_fix == 0 and mehr_variabel == 0:
+        return BreakEven("gleich")
+    if mehr_fix <= 0 and mehr_variabel <= 0:
         return BreakEven("immer")
-    menge = (fix_a - fix_b) / (variabel_b - variabel_a)
+    if mehr_fix >= 0 and mehr_variabel >= 0:
+        return BreakEven("nie")
+
+    # Ein Kostenteil ist höher, der andere niedriger: Die Linien schneiden sich genau einmal.
     # Winziger Abzug: 1000,0000000001 durch Gleitkomma-Ungenauigkeit soll 1000 bleiben.
-    return BreakEven("ab_menge", math.ceil(menge - 1e-9))
+    schnittmenge = math.ceil(-mehr_fix / mehr_variabel - 1e-9)
+    if mehr_fix > 0:
+        return BreakEven("ab_menge", schnittmenge)
+    # Im Schnittpunkt sind beide gleich teuer, günstiger ist nur die Menge davor.
+    letzte_menge = schnittmenge - 1
+    return BreakEven("bis_menge", letzte_menge) if letzte_menge >= 1 else BreakEven("nie")
 
 
 # ------------------------------------------------------------ Nutzwertanalyse

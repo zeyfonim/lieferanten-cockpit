@@ -15,7 +15,7 @@ st.title("Szenarien")
 st.caption(f"{szenario.artikel}, {f.zahl(szenario.menge)} Stück")
 
 # ---------------------------------------------------------------- Break-even
-st.subheader("Ab welcher Menge lohnt sich der Import?")
+st.subheader("Bei welcher Menge lohnt sich der Import?")
 importeure = [a for a in szenario.angebote if not a.ist_eu]
 zeilen, schnittpunkte = [], []
 for a in importeure:
@@ -23,17 +23,13 @@ for a in importeure:
         if vergleich.lieferant_id == a.lieferant_id:
             continue
         ergebnis = kalk.break_even(a, vergleich, szenario.kurs, szenario.frachtfaktor)
-        if ergebnis.status == "ab_menge":
+        if ergebnis.menge is not None:
             schnittpunkte.append((a, vergleich, ergebnis.menge))
-            text = f"ab {f.zahl(ergebnis.menge)} Stück"
-            if ergebnis.menge < a.mindestmenge:
-                text += f" (bestellbar erst ab {f.zahl(a.mindestmenge)} Stück)"
-        elif ergebnis.status == "immer":
-            text = "bei jeder Menge"
-        else:
-            text = "nie"
-        zeilen.append({"Importlieferant": a.lieferant, "Vergleich mit": vergleich.lieferant,
-                       "Import ist nicht teurer": text})
+        zeilen.append({
+            "Importlieferant": a.lieferant,
+            "Vergleich mit": vergleich.lieferant,
+            "Import ist": oberflaeche.break_even_text(ergebnis, a.mindestmenge),
+        })
 
 st.plotly_chart(
     diagramme.preis_nach_menge(

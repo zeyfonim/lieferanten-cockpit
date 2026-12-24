@@ -61,12 +61,52 @@ def test_break_even_ist_die_erste_guenstige_menge(conn):
         assert (preis_l1 <= preis_l2) is guenstiger
 
 
-def test_break_even_sonderfaelle(conn):
-    l1, l2, _ = angebote_laden(conn, "A1")
-    assert kalk.break_even(l1, replace(l2, preis=1.0), 1.15, 1).status == "nie"
-    assert kalk.break_even(l1, l1, 1.15, 1).status == "nie"
-    ohne_fixkosten = replace(l1, importfracht_fix=0, lieferung_abwicklung_fix=0)
-    assert kalk.break_even(ohne_fixkosten, l2, 1.15, 1).status == "immer"
+# Vergleichsangebot: 100 € fix, 2,00 € je Stück. Alle neun Kombinationen von
+# niedrigeren, gleichen und höheren Kosten.
+@pytest.mark.parametrize("fix,preis,erwartet", [
+    (50, 1.75, kalk.BreakEven("immer")),
+    (50, 2.00, kalk.BreakEven("immer")),
+    (50, 2.30, kalk.BreakEven("bis_menge", 166)),   # Schnittpunkt 166,7
+    (100, 1.75, kalk.BreakEven("immer")),
+    (100, 2.00, kalk.BreakEven("gleich")),
+    (100, 2.30, kalk.BreakEven("nie")),
+    (150, 1.70, kalk.BreakEven("ab_menge", 167)),   # Schnittpunkt 166,7
+    (150, 2.00, kalk.BreakEven("nie")),
+    (150, 2.30, kalk.BreakEven("nie")),
+    # Schnittpunkt genau bei 200 Stück: dort gleich teuer, also nur bis 199 günstiger
+    (50, 2.25, kalk.BreakEven("bis_menge", 199)),
+    (150, 1.75, kalk.BreakEven("ab_menge", 200)),
+    # Schnittpunkt bei höchstens einem Stück: bei keiner ganzen Menge günstiger
+    (99.5, 3.00, kalk.BreakEven("nie")),
+    (99, 3.00, kalk.BreakEven("nie")),
+])
+def test_break_even_alle_faelle(conn, fix, preis, erwartet):
+    basis = angebote_laden(conn, "A1")[1]
+    vergleich = replace(basis, preis=2.0, lieferung_abwicklung_fix=100)
+    angebot = replace(basis, preis=preis, lieferung_abwicklung_fix=fix)
+    ergebnis = kalk.break_even(angebot, vergleich, 1.15, 1)
+    assert ergebnis == erwartet
+
+    # Gegenprobe mit der vollständigen Kalkulation für jede einzelne Menge
+    for menge in range(1, 401):
+        a = kalk.kalkuliere(angebot, menge, 1.15, 1).einstandspreis
+        b = kalk.kalkuliere(vergleich, menge, 1.15, 1).einstandspreis
+        gleich = a == pytest.approx(b, abs=1e-9)
+        if ergebnis.status == "ab_menge":
+            assert (a < b or gleich) is (menge >= ergebnis.menge)
+        else:
+            guenstiger = {
+                "immer": True, "nie": False, "gleich": False,
+                "bis_menge": menge <= (ergebnis.menge or 0),
+            }[ergebnis.status]
+            assert (a < b and not gleich) is guenstiger
+
+
+def test_break_even_gleich_trotz_gleitkomma(conn):
+    basis = angebote_laden(conn, "A1")[1]
+    in_euro = replace(basis, preis=3.0)
+    in_dollar = replace(basis, preis=3.3, waehrung="USD")  # 3.3 / 1.1 = 2.9999999999999996
+    assert kalk.break_even(in_dollar, in_euro, 1.1, 1).status == "gleich"
 
 
 def test_break_even_exakte_ganze_zahl(conn):

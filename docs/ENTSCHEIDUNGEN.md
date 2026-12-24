@@ -12,7 +12,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 
 ## Rechnung
 
-- **Break-even „nie“:** Laut Spezifikation gilt „nie“, sobald die variablen Kosten des Importeurs gleich oder höher sind. Hat er zugleich niedrigere Fixkosten, kann er bei kleinen Mengen trotzdem günstiger sein. Mit den Demodaten kommt dieser Fall nicht vor.
+- **Break-even „bis N Stück“:** Abweichend von der ursprünglichen Spezifikation heißt es bei niedrigeren Fixkosten und höheren variablen Kosten nicht „nie“, sondern „günstiger bis N Stück“. Bei genau gleichem Preis gilt eine Menge nicht als günstiger. Sind Fixkosten und variable Kosten gleich, steht „bei jeder Menge gleich teuer“.
 - **Break-even und Mindestmenge:** Der Break-even ist rein rechnerisch. Liegt er unter der Mindestmenge, steht die bestellbare Menge dabei.
 - **Gleitkomma:** Vor dem Aufrunden wird 0,000000001 abgezogen, damit aus genau 1.000 Stück nicht 1.001 werden.
 - **Nutzwert und Mindestmenge:** Der niedrigste Einstandspreis wird über alle Lieferanten bestimmt, auch über nicht lieferbare. Empfohlen werden nur lieferbare.
