@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
+from src import bestellmenge
 from src import format_de as f
 from src import kalkulation as kalk
 from src import sammelbestellung as sammel
@@ -387,13 +388,34 @@ def bestellmenge_titel(plaene: list[Jahresplan]) -> str:
     return f"{satz}, {f.euro(abstand)} weniger als bei {zweiter}." if abstand >= 0.005 else f"{satz}, genauso viel wie bei {zweiter}."
 
 
+def vorrat_hinweis(plaene: list[Jahresplan]) -> str | None:
+    """Ruhiger Hinweis, wenn eine optimale Bestellung sehr lange reicht."""
+    lange = [p for p in plaene if p.reichweite > bestellmenge.LANGE_REICHWEITE]
+    if not lange:
+        return None
+    wer = _und([f"{p.kalkulation.angebot.lieferant} ({f.zahl(p.reichweite, 1)} Monate)" for p in lange[:3]])
+    weitere = f" und {f.anzahl(len(lange) - 3, 'weiterem Lieferanten', 'weiteren Lieferanten')}" if len(lange) > 3 else ""
+    return (f"Mehr als {bestellmenge.LANGE_REICHWEITE} Monate Vorrat bei {wer}{weitere}. Das braucht Lagerplatz, und "
+            "die Ware kann veralten oder liegen bleiben, wenn die Nachfrage sinkt. Diese Risiken stecken nicht in den Kosten.")
+
+
+def vorrat_ausschluss(angebote: list[kalk.Angebot], grenze: int, monate: float | None) -> str:
+    """Warum diese Lieferanten bei der optimalen Bestellmenge fehlen."""
+    erlaubt = (f"der Jahresbedarf ist nur {f.zahl(grenze)} Stück" if monate is None else
+               f"für {f.zahl(monate, 1).removesuffix(',0')} Monate Vorrat sind höchstens {f.zahl(grenze)} Stück erlaubt")
+    return (f"Nicht möglich, denn {erlaubt}: "
+            + ", ".join(f"{a.lieferant} (Mindestmenge {f.zahl(a.mindestmenge)})" for a in angebote) + ".")
+
+
 BESTELLMENGE_REGEL = [
     "Kosten im Jahr = Jahresbedarf / Menge × (Gesamtkosten einer Bestellung + interne Bestellkosten) "
     "+ Menge / 2 × Einstandspreis × Lagerkostensatz.",
     "Im Lager liegt im Durchschnitt die halbe Bestellung, denn der Bestand sinkt gleichmäßig von der vollen Menge auf null.",
     "Die Andler-Formel liefert den Tiefpunkt der Kurve. Weil Staffelpreise Sprünge erzeugen, werden zusätzlich die "
     "ganzen Zahlen daneben und die Grenzen jeder Preisstufe geprüft.",
-    "Erlaubt ist jede Menge von der Mindestmenge bis zum Jahresbedarf.",
+    "Erlaubt ist jede Menge von der Mindestmenge bis zum Jahresbedarf. Mit „Höchstens Vorrat für … Monate“ endet sie "
+    "bei Jahresbedarf × Monate / 12, abgerundet.",
+    "Reichweite in Monaten = Menge / Jahresbedarf × 12.",
 ]
 
 

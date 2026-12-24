@@ -586,9 +586,27 @@ def test_bestellmenge():
     assert all(x in text for x in ("4.023", "26.670,99 €", "1.506", "32.150,45 €"))
 
 
+def test_bestellmenge_vorratsgrenze():
+    text = texte(seite("szenarien"))
+    assert "Reichweite (Monate)" in text and "9,4" in text
+    assert "Mehr als 6 Monate Vorrat bei Shenzhen Connect (9,4 Monate)." in text
+    text = texte(seite("szenarien", wert_vorrat_monate="6"))
+    assert all(x in text for x in ("je Bestellung 6.000 Stück bei Shenzhen Connect", "26.160,40 €", "26.670,99 €", "32.150,45 €"))
+    assert "Monate Vorrat bei" not in text
+    test = seite("szenarien", wert_vorrat_monate="0,4")
+    assert ("für 0,4 Monate Vorrat sind höchstens 400 Stück erlaubt: Shenzhen Connect (Mindestmenge 500)."
+            in " ".join(c.value for c in test.caption))
+    test = seite("szenarien", wert_vorrat_monate="0,1", wert_jahresbedarf_A1="60")
+    assert "Der erlaubte Vorrat liegt unter jeder Mindestmenge" in texte(test)
+    for falsch in ("0", "13", "abc"):
+        text = texte(seite("szenarien", wert_vorrat_monate=falsch))
+        assert "Eingabe prüfen" in text and "Am günstigsten im Jahr" not in text
+
+
 def test_bestellmenge_randfaelle():
     test = seite("szenarien", wert_jahresbedarf_A1="400")
-    assert "Mindestmenge über dem Jahresbedarf liegt: Shenzhen Connect." in " ".join(c.value for c in test.caption)
+    assert ("der Jahresbedarf ist nur 400 Stück: Shenzhen Connect (Mindestmenge 500)."
+            in " ".join(c.value for c in test.caption))
     assert "Der Jahresbedarf liegt unter jeder Mindestmenge" in texte(seite("szenarien", wert_jahresbedarf_A1="1"))
     for zustand in ({"wert_lagersatz": "0", "wert_bestellkosten": "0"}, {"wert_jahresbedarf_A1": "100000000"},
                     {"wert_jahresbedarf_A1": "10"}):

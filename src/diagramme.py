@@ -204,8 +204,12 @@ def preis_nach_menge(
     return fig
 
 
-def jahreskosten_nach_menge(plaene: list[Jahresplan], kosten_bei, farben: dict[str, str]) -> go.Figure:
+def jahreskosten_nach_menge(
+    plaene: list[Jahresplan], kosten_bei, farben: dict[str, str], grenze: int | None = None
+) -> go.Figure:
     """Jahreskosten nach Bestellmenge, Punkt = optimale Menge. kosten_bei(angebot, menge) liefert den Wert.
+
+    grenze: größte erlaubte Bestellung, als gestrichelte Linie.
 
     Jeder Plan ist das Optimum eines Lieferanten, der günstigste zuerst.
     """
@@ -231,12 +235,21 @@ def jahreskosten_nach_menge(plaene: list[Jahresplan], kosten_bei, farben: dict[s
             marker=dict(color=farben[a.lieferant_id], size=11, line=dict(color="white", width=2)),
             hovertemplate=f"{a.lieferant}<br>Optimal: {f.zahl(p.menge)} Stück, {f.euro(p.jahreskosten)} im Jahr<extra></extra>",
         )
+    if grenze:
+        fig.add_vline(x=grenze, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
+        fig.add_annotation(
+            x=math.log10(grenze), y=1, yref="paper", yanchor="bottom", xanchor="right",
+            text=f"höchstens {f.zahl(grenze)} Stück", showarrow=False, font_color=TEXT_LEISE,
+        )
     # Die Kurven steigen links steil an. Das soll den wichtigen Bereich nicht stauchen.
     hoehe = max(max(werte) - min(werte), 0.12 * min(werte))
     _mengen_achse(fig, von, bis)
     fig.update_yaxes(range=[min(werte) - 0.15 * hoehe, max(werte) + 0.4 * hoehe], tickformat=",.0f", ticksuffix=" €",
                      title="Kosten im Jahr")
-    return _stil(fig, 380, legende=True)
+    _stil(fig, 380, legende=True)
+    if grenze:  # Platz für die Beschriftung zwischen Bild und Legende
+        fig.update_layout(margin_t=70, legend_y=1.08)
+    return fig
 
 
 def balken_je_lieferant(

@@ -81,12 +81,19 @@ st.caption(
 
 # ---------------------------------------------------- Optimale Bestellmenge
 gestaltung.abschnitt("Optimale Bestellmenge")
-feld_bedarf, feld_lager, feld_bestellung = st.columns(3)
+feld_bedarf, feld_vorrat = st.columns(2)
+feld_lager, feld_bestellung = st.columns(2)
 with feld_bedarf:
     bedarf = oberflaeche.lesen(f.ganzzahl_lesen, st.text_input(
         "Jahresbedarf (Stück)", key=oberflaeche.merken(f"jahresbedarf_{szenario.artikel_id}", "12000"),
         help="So viele Stück dieses Artikels brauchen Sie in einem Jahr.",
     ), (1, oberflaeche.MAX_MENGE), "Der Jahresbedarf", 0)
+with feld_vorrat:
+    vorrat_text = st.text_input(
+        "Höchstens Vorrat für … Monate", key=oberflaeche.merken("vorrat_monate", ""), placeholder="ohne Grenze",
+        help="Freiwillig. Begrenzt eine Bestellung auf den Bedarf dieser Monate, höchstens 12.",
+    )
+    vorrat = oberflaeche.lesen(f.zahl_lesen, vorrat_text, (0.1, 12), "Die Zahl der Monate", 1) if vorrat_text.strip() else None
 with feld_lager:
     lagersatz = oberflaeche.lesen(f.zahl_lesen, st.text_input(
         "Lagerkostensatz (% pro Jahr)", key=oberflaeche.merken("lagersatz", f.zahl(bestellmenge.STANDARD_LAGERSATZ * 100)),
@@ -98,21 +105,23 @@ with feld_bestellung:
         help=gestaltung.GLOSSAR["Interne Bestellkosten"],
     ), (0, 100_000), "Der Betrag", 0)
 
-if None in (bedarf, lagersatz, bestellkosten):
+if None in (bedarf, lagersatz, bestellkosten) or (vorrat is None and vorrat_text.strip()):
     gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie das rot markierte Feld.")
 else:
     annahmen = (bedarf, kurs, fracht, lagersatz / 100, bestellkosten)
-    plaene = {a.lieferant_id: bestellmenge.optimale_bestellmenge(a, *annahmen) for a in szenario.angebote}
+    plaene = {a.lieferant_id: bestellmenge.optimale_bestellmenge(a, *annahmen, vorrat) for a in szenario.angebote}
     moegliche = sorted((p for p in plaene.values() if p), key=lambda p: p.jahreskosten)
     zu_gross = [a for a in szenario.angebote if plaene[a.lieferant_id] is None]
+    grenze = bestellmenge.hoechstmenge(bedarf, vorrat)
     if moegliche:
-        gestaltung.antwort(auswertung.bestellmenge_titel(moegliche))
+        gestaltung.antwort(auswertung.bestellmenge_titel(moegliche), auswertung.vorrat_hinweis(moegliche))
         gestaltung.tabelle(
             [Spalte("Lieferant"), Spalte("Optimale Menge", True, "Optimale Bestellmenge"),
-             Spalte("Bestellungen im Jahr", True, neben=True), Spalte("Bestellkosten intern", True, neben=True),
+             Spalte("Reichweite (Monate)", True), Spalte("Bestellungen im Jahr", True, neben=True), Spalte("Bestellkosten intern", True, neben=True),
              Spalte("Lagerkosten", True, neben=True), Spalte("Kosten im Jahr", True)],
             [
-                [p.kalkulation.angebot.lieferant, f.zahl(p.menge), f.zahl(p.bestellungen, 1), f.euro(p.bestellkosten),
+                [p.kalkulation.angebot.lieferant, f.zahl(p.menge), f.zahl(p.reichweite, 1),
+                 f.zahl(p.bestellungen, 1), f.euro(p.bestellkosten),
                  f.euro(p.lagerkosten), f.euro(p.jahreskosten)]
                 for p in moegliche
             ],
@@ -122,6 +131,7 @@ else:
             diagramme.jahreskosten_nach_menge(
                 moegliche[:diagramme.HOECHSTENS],
                 lambda a, m: bestellmenge.jahresplan(a, m, *annahmen).jahreskosten, szenario.farben,
+                grenze if vorrat else None,
             ),
             width="stretch", config=diagramme.EINSTELLUNGEN,
         )
@@ -131,10 +141,12 @@ else:
             "drei Jahren. Gerechnet mit gleichmäßigem Verbrauch, ohne Lieferzeit, Lagerplatz und Haltbarkeit."
         )
     else:
-        gestaltung.leer("Der Jahresbedarf liegt unter jeder Mindestmenge",
-                        f"Die kleinste Mindestmenge ist {f.zahl(min(a.mindestmenge for a in zu_gross))} Stück.")
+        gestaltung.leer(
+            "Der erlaubte Vorrat liegt unter jeder Mindestmenge" if vorrat else "Der Jahresbedarf liegt unter jeder Mindestmenge",
+            auswertung.vorrat_ausschluss(zu_gross, grenze, vorrat),
+        )
     if moegliche and zu_gross:
-        st.caption("Nicht dabei, weil die Mindestmenge über dem Jahresbedarf liegt: " + auswertung.namen(zu_gross) + ".")
+        st.caption(auswertung.vorrat_ausschluss(zu_gross, grenze, vorrat))
     with st.expander("So wird die optimale Bestellmenge berechnet"):
         gestaltung.liste(auswertung.BESTELLMENGE_REGEL)
 

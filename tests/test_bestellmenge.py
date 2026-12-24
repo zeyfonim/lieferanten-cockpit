@@ -15,12 +15,12 @@ KONTROLLWERTE = [
 ]
 
 
-def durchprobieren(a, bedarf, kurs, fracht, satz, kosten):
+def durchprobieren(a, bedarf, kurs, fracht, satz, kosten, bis=None):
     """Jede Menge einzeln, mit der ausgeschriebenen Formel aus der Aufgabe."""
     def jahr(q):
         k = kalk.kalkuliere(a, q, kurs, fracht)
         return bedarf / q * (k.gesamtkosten + kosten) + q / 2 * k.einstandspreis * satz
-    return min(map(jahr, range(a.mindestmenge, bedarf + 1)), default=None)
+    return min(map(jahr, range(a.mindestmenge, (bedarf if bis is None else bis) + 1)), default=None)
 
 
 @pytest.mark.parametrize("artikel,bedarf,erwartet", KONTROLLWERTE)
@@ -42,12 +42,15 @@ def test_gegen_vollstaendiges_durchprobieren():
                          tuple((ab, preis * zufall.uniform(0.7, 1.1)) for ab in stufen))
         werte = (zufall.choice([1, 500, 2500]), 1.15, zufall.choice([0, 1, 3]),
                  zufall.choice([0, 0.01, 0.1, 1]), zufall.choice([0, 25, 300]))
-        plan, bestes = bestellmenge.optimale_bestellmenge(a, *werte), durchprobieren(a, *werte)
+        monate = zufall.choice([None, None, 1, 2.5, 6, 11.9])
+        grenze = bestellmenge.hoechstmenge(werte[0], monate)
+        plan = bestellmenge.optimale_bestellmenge(a, *werte, monate)
+        bestes = durchprobieren(a, *werte, bis=grenze)
         if bestes is None:
             assert plan is None
         else:
             assert plan.jahreskosten == pytest.approx(bestes, abs=1e-6)
-            assert a.mindestmenge <= plan.menge <= werte[0]
+            assert a.mindestmenge <= plan.menge <= grenze
 
 
 def test_mindestmenge_ueber_jahresbedarf(conn):
@@ -55,3 +58,22 @@ def test_mindestmenge_ueber_jahresbedarf(conn):
     assert bestellmenge.optimale_bestellmenge(l1, 499, 1.15, 1) is None
     assert bestellmenge.optimale_bestellmenge(l1, 500, 1.15, 1).menge == 500
     assert bestellmenge.optimale_bestellmenge(l2, 499, 1.15, 1) is not None
+
+
+def test_hoechstens_sechs_monate_vorrat(conn):
+    """Kontrollwerte: vorgegeben, nicht ändern."""
+    erwartet = [(6000, 26160.40, 6.0), (4023, 26670.99, 4.0), (1506, 32150.45, 1.5)]
+    for a, soll in zip(angebote_laden(conn, "A1"), erwartet, strict=True):
+        plan = bestellmenge.optimale_bestellmenge(a, 12000, 1.15, 1, hoechstens_monate=6)
+        assert (plan.menge, round(plan.jahreskosten, 2), round(plan.reichweite, 1)) == soll
+        assert plan.jahreskosten == pytest.approx(durchprobieren(a, 12000, 1.15, 1, 0.1, 25, bis=6000), abs=1e-6)
+    l1 = angebote_laden(conn, "A1")[0]
+    assert round(bestellmenge.optimale_bestellmenge(l1, 12000, 1.15, 1).reichweite, 1) == 9.4
+
+
+def test_vorratsgrenze_wird_abgerundet(conn):
+    assert [bestellmenge.hoechstmenge(b, m) for b, m in
+            ((12000, None), (12000, 4.1), (1000, 5), (100, 0.1), (12000, 12), (12000, 24))] == [12000, 4100, 416, 0, 12000, 12000]
+    l1 = angebote_laden(conn, "A1")[0]  # Mindestmenge 500
+    assert bestellmenge.optimale_bestellmenge(l1, 12000, 1.15, 1, hoechstens_monate=0.5).menge == 500
+    assert bestellmenge.optimale_bestellmenge(l1, 11999, 1.15, 1, hoechstens_monate=0.5) is None
