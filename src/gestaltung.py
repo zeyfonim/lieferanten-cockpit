@@ -122,6 +122,10 @@ GLOSSAR = {
     "Staffelpreis": "Anderer Preis ab einer bestimmten Bestellmenge. Er gilt für die ganze Bestellung.",
     "Sammelbestellung": "Mehrere Artikel in einer Bestellung. Fixe Importfracht und Abwicklung fallen je Lieferant "
                         "nur einmal an.",
+    "Lagerkostensatz": "Was es pro Jahr kostet, Ware zu lagern, in Prozent ihres Werts: Zinsen, Platz, Versicherung.",
+    "Interne Bestellkosten": "Eigener Aufwand je Bestellung, zum Beispiel Arbeitszeit für Bestellung, Prüfung und Rechnung.",
+    "Optimale Bestellmenge": "Die Menge je Bestellung, bei der Einkauf, Bestellaufwand und Lager zusammen im Jahr am "
+                             "wenigsten kosten.",
     "Nutzwert": "Gesamtnote von 0 bis 10 aus Preis, Lieferzeit, Qualität und Risiko, gewichtet nach Wichtigkeit.",
     "Break-even": "Die Menge, ab der ein Lieferant mit hohen Fixkosten nicht mehr teurer ist als ein anderer.",
     "Kipppunkt": "Der Wechselkurs oder Frachtfaktor, bei dem ein anderer Lieferant der günstigste wird.",

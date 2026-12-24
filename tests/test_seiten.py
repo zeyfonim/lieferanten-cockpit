@@ -576,3 +576,24 @@ def test_sammelbestellung_zu_viele_varianten():
     assert "Zu viele Möglichkeiten für ein genaues Ergebnis" in text and "4.782.969 Verteilungen" in text
     assert "weniger als jeder Artikel" not in text
     assert "177.147 mögliche Verteilungen" in texte(seite("sammelbestellung", wert_sammel_artikel=alle[:11]))
+
+
+# ------------------------------------------------------ Optimale Bestellmenge
+
+def test_bestellmenge():
+    text = texte(seite("szenarien"))
+    assert "je Bestellung 9.435 Stück bei Shenzhen Connect, zusammen 25.963,43 €, 707,55 € weniger als bei KabelPol." in text
+    assert all(x in text for x in ("4.023", "26.670,99 €", "1.506", "32.150,45 €"))
+
+
+def test_bestellmenge_randfaelle():
+    test = seite("szenarien", wert_jahresbedarf_A1="400")
+    assert "Mindestmenge über dem Jahresbedarf liegt: Shenzhen Connect." in " ".join(c.value for c in test.caption)
+    assert "Der Jahresbedarf liegt unter jeder Mindestmenge" in texte(seite("szenarien", wert_jahresbedarf_A1="1"))
+    for zustand in ({"wert_lagersatz": "0", "wert_bestellkosten": "0"}, {"wert_jahresbedarf_A1": "100000000"},
+                    {"wert_jahresbedarf_A1": "10"}):
+        assert "Am günstigsten im Jahr" in texte(seite("szenarien", **zustand))
+    for zustand in ({"wert_lagersatz": "101"}, {"wert_bestellkosten": "-1"}, {"wert_jahresbedarf_A1": "abc"}):
+        text = texte(seite("szenarien", **zustand))
+        assert "Eingabe prüfen" in text and "Am günstigsten im Jahr" not in text
+        assert "Szenarien vergleichen" in " ".join(s.value for s in seite("szenarien", **zustand).subheader)

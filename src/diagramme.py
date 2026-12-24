@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 
 from src import format_de as f
 from src import kalkulation as kalk
+from src.bestellmenge import Jahresplan
 from src.gestaltung import LINIE as GITTER
 from src.gestaltung import TEXT, TEXT_LEISE
 
@@ -103,6 +104,26 @@ def _mengen_punkte(von: float, bis: float, anzahl: int = 160) -> list[int]:
     return sorted({round(math.exp(math.log(von) + i * schritt)) for i in range(anzahl)})
 
 
+def _mengen_mit_stufen(a: kalk.Angebot, start: int, ende: int) -> list[int | None]:
+    """Punkte einer Linie. An einer Preisstufe springt der Preis: None unterbricht dort die Linie."""
+    stufen = [ab for ab, _ in a.staffeln if start < ab <= ende]
+    mengen = []
+    for links, rechts in zip([start, *stufen], [*(ab - 1 for ab in stufen), ende]):
+        mengen += _mengen_punkte(links, rechts) + [None]
+    return mengen[:-1]
+
+
+def _mengen_achse(fig: go.Figure, von: int, bis: int) -> None:
+    """Logarithmische Achse mit runden Mengen."""
+    marken = [m for z in range(10) for m in (10**z, 2 * 10**z, 5 * 10**z) if von <= m <= bis]
+    if len(marken) > 9:  # bei sehr großen Mengen nur 1, 10, 100 ...
+        marken = [m for m in marken if str(m)[0] == "1"]
+    fig.update_xaxes(
+        type="log", range=[math.log10(von), math.log10(bis)], title="Bestellmenge (Stück)",
+        tickvals=marken, ticktext=[f.zahl(m) for m in marken],
+    )
+
+
 def preis_nach_menge(
     angebote: list[kalk.Angebot], menge: int, kurs: float, frachtfaktor: float,
     bereiche: list[kalk.Mengenbereich], farben: dict[str, str],
@@ -133,12 +154,7 @@ def preis_nach_menge(
         for start, ende, strich in [(von, grenze, "dot"), (grenze, bis, "solid")]:
             if start >= ende:
                 continue
-            # An einer Preisstufe springt der Preis: None unterbricht dort die Linie.
-            stufen = [ab for ab, _ in a.staffeln if start < ab <= ende]
-            mengen = []
-            for links, rechts in zip([start, *stufen], [*(ab - 1 for ab in stufen), ende]):
-                mengen += _mengen_punkte(links, rechts) + [None]
-            mengen.pop()
+            mengen = _mengen_mit_stufen(a, start, ende)
             fig.add_scatter(
                 x=mengen, y=[m and preis(a, m) for m in mengen], mode="lines", name=kurz(a.lieferant),
                 legendgroup=a.lieferant_id, showlegend=strich == "solid" or grenze >= bis,
@@ -180,18 +196,47 @@ def preis_nach_menge(
     oben = max(preis(a, min(max(a.mindestmenge, von), bis)) for a in angebote)
     oben = max([oben] + [preis(a, menge) for a in angebote if menge >= a.mindestmenge])
     rand = (oben - unten) * 0.08 or unten * 0.05
-    marken = [m for z in range(10) for m in (10**z, 2 * 10**z, 5 * 10**z) if von <= m <= bis]
-    if len(marken) > 9:  # bei sehr großen Mengen nur 1, 10, 100 ...
-        marken = [m for m in marken if str(m)[0] == "1"]
-    fig.update_xaxes(
-        type="log", range=[math.log10(von), math.log10(bis)], title="Bestellmenge (Stück)",
-        tickvals=marken, ticktext=[f.zahl(m) for m in marken],
-    )
+    _mengen_achse(fig, von, bis)
     fig.update_yaxes(range=[unten - 2 * rand, oben + rand], tickformat=",.2f", ticksuffix=" €",
                      title="Einstandspreis je Stück")
     _stil(fig, 440, legende=True)
     fig.update_layout(margin_t=70, legend_y=1.08)
     return fig
+
+
+def jahreskosten_nach_menge(plaene: list[Jahresplan], kosten_bei, farben: dict[str, str]) -> go.Figure:
+    """Jahreskosten nach Bestellmenge, Punkt = optimale Menge. kosten_bei(angebot, menge) liefert den Wert.
+
+    Jeder Plan ist das Optimum eines Lieferanten, der günstigste zuerst.
+    """
+    bedarf = plaene[0].jahresbedarf
+    von = max(1, min(max(p.kalkulation.angebot.mindestmenge, p.menge // 10) for p in plaene))
+    bis = max(bedarf, von + 1)
+    werte = [p.jahreskosten for p in plaene]
+    fig = go.Figure()
+    for p in plaene:
+        a = p.kalkulation.angebot
+        mengen = _mengen_mit_stufen(a, max(a.mindestmenge, von), bedarf)
+        kosten = [m and kosten_bei(a, m) for m in mengen]
+        fig.add_scatter(
+            x=mengen, y=kosten, mode="lines", name=kurz(a.lieferant), legendgroup=a.lieferant_id,
+            line=dict(color=farben[a.lieferant_id], width=2),
+            customdata=[[f.zahl(m), f.euro(k)] if m else None for m, k in zip(mengen, kosten)],
+            hovertemplate=f"{a.lieferant}<br>%{{customdata[0]}} Stück je Bestellung: %{{customdata[1]}} im Jahr<extra></extra>",
+        )
+    for p in plaene:
+        a = p.kalkulation.angebot
+        fig.add_scatter(
+            x=[p.menge], y=[p.jahreskosten], mode="markers", showlegend=False, legendgroup=a.lieferant_id,
+            marker=dict(color=farben[a.lieferant_id], size=11, line=dict(color="white", width=2)),
+            hovertemplate=f"{a.lieferant}<br>Optimal: {f.zahl(p.menge)} Stück, {f.euro(p.jahreskosten)} im Jahr<extra></extra>",
+        )
+    # Die Kurven steigen links steil an. Das soll den wichtigen Bereich nicht stauchen.
+    hoehe = max(max(werte) - min(werte), 0.12 * min(werte))
+    _mengen_achse(fig, von, bis)
+    fig.update_yaxes(range=[min(werte) - 0.15 * hoehe, max(werte) + 0.4 * hoehe], tickformat=",.0f", ticksuffix=" €",
+                     title="Kosten im Jahr")
+    return _stil(fig, 380, legende=True)
 
 
 def balken_je_lieferant(

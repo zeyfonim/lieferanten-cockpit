@@ -9,6 +9,7 @@ import pandas as pd
 from src import format_de as f
 from src import kalkulation as kalk
 from src import sammelbestellung as sammel
+from src.bestellmenge import Jahresplan
 
 
 def _und(liste: list[str]) -> str:
@@ -357,6 +358,30 @@ def einsparung_text(e: Einsparung) -> str | None:
         return "Alle Bestellungen gingen an den Lieferanten, der nach heutigen Angeboten der günstigste ist."
     return (f"Bei {f.zahl(e.teurer)} von {f.anzahl(e.geprueft, 'Bestellung', 'Bestellungen')} wäre nach heutigen "
             f"Angeboten ein anderer Lieferant günstiger gewesen, zusammen um {f.euro(e.betrag, 0)}.")
+
+
+# ------------------------------------------------------ Optimale Bestellmenge
+
+def bestellmenge_titel(plaene: list[Jahresplan]) -> str:
+    """plaene: das Optimum je Lieferant, der günstigste zuerst."""
+    bester = plaene[0]
+    satz = (f"Am günstigsten im Jahr: je Bestellung {f.zahl(bester.menge)} Stück bei "
+            f"{bester.kalkulation.angebot.lieferant}, zusammen {f.euro(bester.jahreskosten)}")
+    if len(plaene) == 1:
+        return f"{satz}."
+    abstand = plaene[1].jahreskosten - bester.jahreskosten
+    zweiter = plaene[1].kalkulation.angebot.lieferant
+    return f"{satz}, {f.euro(abstand)} weniger als bei {zweiter}." if abstand >= 0.005 else f"{satz}, genauso viel wie bei {zweiter}."
+
+
+BESTELLMENGE_REGEL = [
+    "Kosten im Jahr = Jahresbedarf / Menge × (Gesamtkosten einer Bestellung + interne Bestellkosten) "
+    "+ Menge / 2 × Einstandspreis × Lagerkostensatz.",
+    "Im Lager liegt im Durchschnitt die halbe Bestellung, denn der Bestand sinkt gleichmäßig von der vollen Menge auf null.",
+    "Die Andler-Formel liefert den Tiefpunkt der Kurve. Weil Staffelpreise Sprünge erzeugen, werden zusätzlich die "
+    "ganzen Zahlen daneben und die Grenzen jeder Preisstufe geprüft.",
+    "Erlaubt ist jede Menge von der Mindestmenge bis zum Jahresbedarf.",
+]
 
 
 # ----------------------------------------------------------- Sammelbestellung

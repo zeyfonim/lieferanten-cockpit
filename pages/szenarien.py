@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from src import auswertung, datenbank, diagramme, gestaltung, oberflaeche, pflege
+from src import auswertung, bestellmenge, datenbank, diagramme, gestaltung, oberflaeche, pflege
 from src import format_de as f
 from src import kalkulation as kalk
 from src.gestaltung import Spalte, Zelle
@@ -78,6 +78,65 @@ st.caption(
     f"{f.zahl(kalk.KURS_GRENZEN[0], 1)} bis {f.zahl(kalk.KURS_GRENZEN[1])} und der Frachtfaktor von "
     f"{f.zahl(kalk.FRACHT_GRENZEN[0])} bis {f.zahl(kalk.FRACHT_GRENZEN[1])}."
 )
+
+# ---------------------------------------------------- Optimale Bestellmenge
+gestaltung.abschnitt("Optimale Bestellmenge")
+feld_bedarf, feld_lager, feld_bestellung = st.columns(3)
+with feld_bedarf:
+    bedarf = oberflaeche.lesen(f.ganzzahl_lesen, st.text_input(
+        "Jahresbedarf (Stück)", key=oberflaeche.merken(f"jahresbedarf_{szenario.artikel_id}", "12000"),
+        help="So viele Stück dieses Artikels brauchen Sie in einem Jahr.",
+    ), (1, oberflaeche.MAX_MENGE), "Der Jahresbedarf", 0)
+with feld_lager:
+    lagersatz = oberflaeche.lesen(f.zahl_lesen, st.text_input(
+        "Lagerkostensatz (% pro Jahr)", key=oberflaeche.merken("lagersatz", f.zahl(bestellmenge.STANDARD_LAGERSATZ * 100)),
+        help=gestaltung.GLOSSAR["Lagerkostensatz"],
+    ), (0, 100), "Der Lagerkostensatz", 0)
+with feld_bestellung:
+    bestellkosten = oberflaeche.lesen(f.zahl_lesen, st.text_input(
+        "Interne Bestellkosten (€ je Bestellung)", key=oberflaeche.merken("bestellkosten", f.zahl(bestellmenge.STANDARD_BESTELLKOSTEN)),
+        help=gestaltung.GLOSSAR["Interne Bestellkosten"],
+    ), (0, 100_000), "Der Betrag", 0)
+
+if None in (bedarf, lagersatz, bestellkosten):
+    gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie das rot markierte Feld.")
+else:
+    annahmen = (bedarf, kurs, fracht, lagersatz / 100, bestellkosten)
+    plaene = {a.lieferant_id: bestellmenge.optimale_bestellmenge(a, *annahmen) for a in szenario.angebote}
+    moegliche = sorted((p for p in plaene.values() if p), key=lambda p: p.jahreskosten)
+    zu_gross = [a for a in szenario.angebote if plaene[a.lieferant_id] is None]
+    if moegliche:
+        gestaltung.antwort(auswertung.bestellmenge_titel(moegliche))
+        gestaltung.tabelle(
+            [Spalte("Lieferant"), Spalte("Optimale Menge", True, "Optimale Bestellmenge"),
+             Spalte("Bestellungen im Jahr", True, neben=True), Spalte("Bestellkosten intern", True, neben=True),
+             Spalte("Lagerkosten", True, neben=True), Spalte("Kosten im Jahr", True)],
+            [
+                [p.kalkulation.angebot.lieferant, f.zahl(p.menge), f.zahl(p.bestellungen, 1), f.euro(p.bestellkosten),
+                 f.euro(p.lagerkosten), f.euro(p.jahreskosten)]
+                for p in moegliche
+            ],
+            farben=[szenario.farben[p.kalkulation.angebot.lieferant_id] for p in moegliche], wichtig=0, sortierbar=True,
+        )
+        st.plotly_chart(
+            diagramme.jahreskosten_nach_menge(
+                moegliche[:diagramme.HOECHSTENS],
+                lambda a, m: bestellmenge.jahresplan(a, m, *annahmen).jahreskosten, szenario.farben,
+            ),
+            width="stretch", config=diagramme.EINSTELLUNGEN,
+        )
+        oberflaeche.auswahl_hinweis(len(moegliche), "günstigsten")
+        st.caption(
+            "Punkt: optimale Menge. Bestellungen im Jahr sind ein Durchschnitt, 1,3 heißt vier Bestellungen in rund "
+            "drei Jahren. Gerechnet mit gleichmäßigem Verbrauch, ohne Lieferzeit, Lagerplatz und Haltbarkeit."
+        )
+    else:
+        gestaltung.leer("Der Jahresbedarf liegt unter jeder Mindestmenge",
+                        f"Die kleinste Mindestmenge ist {f.zahl(min(a.mindestmenge for a in zu_gross))} Stück.")
+    if moegliche and zu_gross:
+        st.caption("Nicht dabei, weil die Mindestmenge über dem Jahresbedarf liegt: " + auswertung.namen(zu_gross) + ".")
+    with st.expander("So wird die optimale Bestellmenge berechnet"):
+        gestaltung.liste(auswertung.BESTELLMENGE_REGEL)
 
 # ---------------------------------------------------- Szenarien vergleichen
 gestaltung.abschnitt("Gespeicherte Szenarien vergleichen")
@@ -208,4 +267,5 @@ with st.expander("Vergleich mit dem Basisszenario"):
     st.caption(f"Basis: {f.zahl(kalk.BASIS_MENGE)} Stück, Kurs {f.zahl(kalk.BASIS_KURS, 2)}, "
                f"Frachtfaktor {f.zahl(kalk.BASIS_FRACHTFAKTOR, 1)}.")
 
-gestaltung.begriffe("Einstandspreis", "Mindestmenge", "Staffelpreis", "Break-even", "Kipppunkt", "Frachtfaktor")
+gestaltung.begriffe("Einstandspreis", "Mindestmenge", "Staffelpreis", "Break-even", "Kipppunkt", "Frachtfaktor",
+                    "Optimale Bestellmenge", "Lagerkostensatz", "Interne Bestellkosten")
