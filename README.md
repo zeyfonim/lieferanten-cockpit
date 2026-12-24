@@ -1,6 +1,6 @@
 # Lieferanten-Cockpit
 
-Eine lokale Web-App, die Lieferanten nach dem tatsächlichen Einstandspreis vergleicht.
+Eine lokale Web-App, die Lieferanten nach dem tatsächlichen Einstandspreis vergleicht und eine begründete Empfehlung gibt.
 
 > **Demodaten:** Alle Lieferanten, Preise, Zollsätze und Bestellungen in diesem Projekt sind erfunden.
 
@@ -21,11 +21,11 @@ Die App beantwortet drei Fragen:
 | Seite | Inhalt |
 |---|---|
 | Übersicht | Kennzahlen des Einkaufs, bester Lieferant je Artikel, Auffälligkeiten in den Bestellungen |
-| Vergleich | Empfehlung mit Begründung, Kostenaufbau, Rechenweg, Entscheidungsvorlage als PDF, Bericht als Excel |
-| Szenarien | Günstigster Lieferant je Mengenbereich, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, Szenarien speichern und bis zu drei vergleichen |
-| Nutzwertanalyse | Preis, Lieferzeit, Qualität und Risiko mit eigenen Gewichten |
+| Vergleich | Eine Antwort: „Klare Empfehlung“ oder „Abwägung nötig“ nach Preis, Risiko und Nutzwert. Kostenaufbau, Rechenweg, Entscheidungsvorlage als PDF, Bericht als Excel |
+| Szenarien | Günstigster Lieferant je Mengenbereich mit Staffelpreisen, Hinweis „Mehr bestellen lohnt sich“, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, Szenarien speichern und bis zu drei vergleichen |
+| Nutzwertanalyse | Preis, Lieferzeit, Qualität und Risiko mit eigenen Gewichten, Vorschlag für die Qualitätspunkte aus der Bestellhistorie |
 | Einkaufsanalyse | Volumen, Anteile, Lieferverzug und Reklamationen mit Filtern nach Zeitraum, Lieferant und Artikel, jeweils mit SQL |
-| Daten | Lieferanten, Artikel und Angebote anlegen, ändern und löschen, Excel oder CSV importieren, zurücksetzen |
+| Daten | Lieferanten, Artikel, Angebote, Staffelpreise und Bestellungen suchen, anlegen, ändern und löschen, Excel oder CSV importieren, alles sichern und wiederherstellen |
 
 ![Seite Vergleich](docs/bilder/vergleich_1440.jpg)
 
@@ -55,7 +55,17 @@ Tests ausführen:
 .venv/bin/pytest
 ```
 
-Ein Test rechnet den Excel-Bericht mit LibreOffice nach. Ohne LibreOffice wird er übersprungen.
+Ein Test rechnet den Excel-Bericht mit LibreOffice nach. Ohne LibreOffice wird er übersprungen. `.github/workflows/tests.yml` führt alle Tests bei jedem Push auf GitHub aus.
+
+## Online-Demo
+
+Mit `DEMO_MODUS=1` bekommt jeder Besucher eine eigene Datenbank mit Demodaten. Niemand sieht die Änderungen eines anderen. Beim Neuladen der Seite beginnt die Demo von vorn, nach 24 Stunden ohne Nutzung wird die Datei beim nächsten Besuch gelöscht.
+
+```bash
+DEMO_MODUS=1 STREAMLIT_SERVER_ADDRESS=0.0.0.0 .venv/bin/streamlit run app.py
+```
+
+`STREAMLIT_SERVER_ADDRESS` ist nur auf einem Server nötig, weil die App sonst absichtlich nur auf dem eigenen Rechner erreichbar ist. Ohne `DEMO_MODUS` arbeitet die App wie bisher mit `daten/cockpit.db`.
 
 ## Architektur
 
@@ -73,10 +83,12 @@ Formular ──> pflege.py ─────┘  (schema.sql)                     
 | `src/auswertung.py` | Aussagen in Textform, aus den Daten berechnet |
 | `src/datenbank.py` | Verbindung, Abfragen, Transaktion |
 | `src/pflege.py` | Formulare prüfen und speichern, mit den Regeln des Imports |
+| `src/sicherung.py` | alle Daten sichern und wiederherstellen |
+| `src/demo.py` | eigene Datenbank je Besucher in der Online-Demo |
 | `src/entscheidungsvorlage.py` | PDF auf einer Seite |
 | `src/gestaltung.py` | Tabellen, Karten, Glossar, CSS |
 | `src/import_excel.py`, `src/export_excel.py` | Import mit Prüfung, Bericht mit Formeln |
-| `data/demodaten.xlsx` | Quelle der Demodaten (Blätter Lieferanten, Artikel, Angebote, Bestellungen) |
+| `data/demodaten.xlsx` | Quelle der Demodaten (Blätter Lieferanten, Artikel, Angebote, Staffelpreise, Bestellungen) |
 | `src/demodaten.py` | liest diese Blätter und ordnet die Spalten der Datenbank zu |
 | `src/oberflaeche.py`, `src/diagramme.py`, `src/format_de.py` | gemeinsame Eingaben, Diagramme, deutsches Format |
 | `sql/schema.sql`, `sql/abfragen/` | Tabellen und Abfragen, eine Geschäftsfrage pro Datei |
@@ -89,14 +101,14 @@ Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, SQLite ohne ORM, pytest. Die
 - Die Zollsätze sind erfunden. Echte Sätze hängen von der Zolltarifnummer und dem Ursprungsland ab.
 - Skonto ist vereinfacht: Es wird immer gezogen und mindert auch den Zollwert.
 - Der Wechselkurs wird von Hand eingegeben.
-- Angebote gibt es nur in EUR und USD und ohne Staffelpreise.
+- Angebote gibt es nur in EUR und USD. Ein Staffelpreis gilt immer für die ganze Bestellung, nicht nur für die Stücke ab der Stufe.
 - Kipppunkte gelten, wenn sich nur eine Größe ändert. Geprüft wird der Kurs von 0,1 bis 10 und der Frachtfaktor von 0 bis 5.
 - Die mögliche Einsparung rechnet alte Bestellungen mit heutigen Angeboten. Sie ist ein Hinweis, keine Abrechnung.
-- Bestellungen kommen nur über den Import, dafür gibt es kein Formular.
-- Das PDF zeigt höchstens sechs Lieferanten.
+- Der risikobereinigte Preis ist ein Richtwert: Eine Reklamation zählt wie der volle Verlust des Stücks, Verzug fließt nicht ein.
+- Das PDF zeigt höchstens sechs Lieferanten, ein Diagramm höchstens acht. Die Tabellen zeigen alle.
 - Die Einfuhrumsatzsteuer ist vereinfacht als 19 % der Gesamtkosten berechnet und setzt Vorsteuerabzug voraus.
-- Nicht enthalten sind Lagerkosten, Kapitalbindung und Kosten durch Reklamationen.
-- Die App ist für eine Person auf einem Rechner gedacht und hat keine Anmeldung.
+- Lagerkosten sind nicht enthalten. Reklamationen und Zinsen während der Lieferzeit stehen nur im risikobereinigten Preis, nicht im Einstandspreis.
+- Die App ist für eine Person auf einem Rechner gedacht und hat keine Anmeldung. Der Demo-Modus trennt Besucher, ist aber kein Schutz für echte Firmendaten.
 - Die App ersetzt keine Steuer- oder Zollberatung.
 
 ## Entstehung

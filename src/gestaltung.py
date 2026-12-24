@@ -70,7 +70,7 @@ CSS = f"""
 .lc-marke {{ display: flex; gap: .5rem; min-width: 7.5rem; }}
 .lc-punkt {{ flex: none; width: 10px; height: 10px; border-radius: 2px; margin-top: .3rem; }}
 .lc-leer {{ border: 1px solid {LINIE}; background: {FLAECHE}; border-radius: 6px; padding: 1.2rem 1.3rem; }}
-.lc-marke {{ border-left: 3px solid {AKZENT}; background: {FLAECHE}; padding: .5rem .8rem; font-size: .9rem; }}
+.lc-hinweis {{ border-left: 3px solid {AKZENT}; background: {FLAECHE}; padding: .5rem .8rem; font-size: .9rem; }}
 .lc-leer p {{ margin: .3rem 0 0; }}
 .lc-liste {{ margin: 0; padding-left: 1.1rem; line-height: 1.55; max-width: 60rem; }}
 .lc-liste li {{ margin-bottom: .35rem; }}
@@ -241,9 +241,9 @@ def liste(saetze: list[str]) -> None:
     st.html('<ul class="lc-liste">' + "".join(f"<li>{escape(s)}</li>" for s in saetze) + "</ul>")
 
 
-def marke(titel: str, hinweis: str) -> None:
+def hinweiszeile(titel: str, hinweis: str) -> None:
     """Schmale Zeile ganz oben, zum Beispiel für die Online-Demo."""
-    st.html(f'<div class="lc-marke"><strong>{escape(titel)}</strong> {escape(hinweis)}</div>')
+    st.html(f'<div class="lc-hinweis"><strong>{escape(titel)}</strong> {escape(hinweis)}</div>')
 
 
 def leer(titel: str, hinweis: str) -> None:

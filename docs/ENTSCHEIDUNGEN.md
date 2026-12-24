@@ -4,7 +4,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 
 ## Daten
 
-- Die Demodaten kommen aus `data/demodaten.xlsx`, Blätter Lieferanten, Artikel, Angebote und Bestellungen. Die Datei wird nur gelesen. Die Spaltennamen sind in `SPALTEN` in `src/demodaten.py` zugeordnet.
+- Die Demodaten kommen aus `data/demodaten.xlsx`, Blätter Lieferanten, Artikel, Angebote, Staffelpreise und Bestellungen. Die Datei wird nur gelesen. Die Spaltennamen sind in `SPALTEN` in `src/demodaten.py` zugeordnet.
 - In der erfundenen Historie hat Shenzhen Connect mehr Verzug und Reklamationen. Das ist eine Annahme der Demodaten, keine Erkenntnis.
 - IDs sind Text (`L1`, `A1`, `AN01`, `B001`). Skonto und Zollsatz sind Anteile (0,02 = 2 %).
 - Die Tabellen sind `STRICT`, damit SQLite Datentypen wirklich prüft.
@@ -15,7 +15,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - **Break-even „bis N Stück“:** Abweichend von der ursprünglichen Spezifikation heißt es bei niedrigeren Fixkosten und höheren variablen Kosten nicht „nie“, sondern „günstiger bis N Stück“. Bei genau gleichem Preis gilt eine Menge nicht als günstiger. Sind Fixkosten und variable Kosten gleich, steht „bei jeder Menge gleich teuer“.
 - **Break-even und Mindestmenge:** Der Break-even ist rein rechnerisch. Liegt er unter der Mindestmenge, steht die bestellbare Menge dabei.
 - **Gleitkomma:** Vor dem Aufrunden wird 0,000000001 abgezogen, damit aus genau 1.000 Stück nicht 1.001 werden.
-- **Nutzwert und Mindestmenge:** Der niedrigste Einstandspreis wird über alle Lieferanten bestimmt, auch über nicht lieferbare. Empfohlen werden nur lieferbare.
+- **Nutzwert und Mindestmenge:** Seit Version 3 zählen nur Lieferanten, die diese Menge liefern können. Die anderen bekommen keine Punkte und keinen Rang.
 - **Basisszenario:** 1.000 Stück, Kurs 1,15, Frachtfaktor 1,0. Die Werte stehen als Konstanten in `src/kalkulation.py`.
 
 ## Oberfläche
@@ -25,7 +25,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - Menge, Kurs und die Formularfelder sind Textfelder, weil das Zahlenfeld von Streamlit nur einen Dezimalpunkt kennt. So sind `1,15` und `5.000` möglich.
 - Die Kostenbausteine haben Töne der Akzentfarbe, damit sie nicht mit den Lieferantenfarben verwechselt werden.
 - Nur helles Design.
-- Tabellen sind eigenes HTML statt `st.dataframe`. Nur so passen sie bei 1024 px in die Breite und stehen Zahlen rechtsbündig. Dafür lassen sie sich nicht per Klick sortieren.
+- Tabellen sind eigenes HTML statt `st.dataframe`. Nur so passen sie bei 1024 px in die Breite und stehen Zahlen rechtsbündig. Sortiert wird mit einem kleinen eigenen Skript (`assets/sortieren.js`).
 - Jeder Lieferant bekommt beim Anlegen eine Farbnummer in `lieferant_farben`. Die Farbe bleibt gleich, auch wenn Filter oder Rangfolge sich ändern. Reichen die Farben nicht, sind weitere Lieferanten grau. Der Name steht immer dabei.
 - Bei gesetztem Filter heißt es „In dieser Auswahl steht …“, weil sich die Anteile nur auf die Auswahl beziehen.
 
@@ -35,7 +35,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - IDs werden gegen den Stand nach dem Import geprüft.
 - Eine CSV-Datei gehört zu genau einer Tabelle. Die App schlägt sie anhand der Spaltennamen vor.
 - `1.234` in einer Textzelle oder CSV-Datei ist mehrdeutig (1234 oder 1,234) und wird abgelehnt.
-- `bestellungen` darf leer sein, die anderen Tabellen nicht.
+- `bestellungen` und `staffelpreise` dürfen leer sein, die anderen Tabellen nicht.
 - Der Bericht enthält Formeln ohne gespeicherte Ergebnisse. Excel und LibreOffice rechnen beim Öffnen, eine reine Dateivorschau zeigt eventuell leere Zellen.
 
 ## Version 2
@@ -49,8 +49,22 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - **PDF:** `fpdf2` ist klein und braucht kein weiteres Programm. Die Schrift liegt im Projekt, weil die Standardschriften im PDF kein € kennen. `pypdf` liest das PDF nur in den Tests.
 - **Übungsdatei:** `Lieferantenvergleich_Uebung.xlsx` ist nicht Teil des Repositorys und wurde aus der lokalen Historie entfernt.
 
+## Version 3
+
+- **Staffelpreise:** Der Preis der Stufe gilt für die ganze Bestellung. Dadurch kann eine größere Menge insgesamt weniger kosten, und zwei Preislinien können sich mehrmals kreuzen. Der Break-even nennt dann alle Bereiche.
+- **Import:** Ersetzt eine Datei die Angebote, verschwinden Stufen, deren Angebot es nicht mehr gibt. Die Vorschau zeigt das vorher an.
+- **Nachkommastellen:** Stückpreise haben 2 Stellen. Nur wenn zwei verschiedene Preise sonst gleich aussähen, bekommt die ganze Tabelle mehr, höchstens 4.
+- **Risikobereinigter Preis:** Die Reklamationsquote zählt über alle Artikel des Lieferanten, weil es je Artikel oft zu wenige Bestellungen gibt. Ohne Historie steht „keine Erfahrung“, nicht 0 %.
+- **Empfehlung:** Bei Gleichstand reicht es, wenn ein Lieferant überall mit vorn liegt. „Mehrkosten“ vergleicht immer mit dem niedrigsten Einstandspreis.
+- **Qualitätspunkte aus der Historie** sind ein Vorschlag. Übernommen wird nur per Knopf, und er lässt sich rückgängig machen.
+- **Sortieren:** Kurze Tabellen sortiert der Browser. Bestellungen sortiert Python, weil der Browser nur eine Seite mit 25 Zeilen kennt.
+- **Suche:** Wörter dürfen überall stehen, Zahlen müssen vorn passen. Sonst fände „7“ auch 4.987.
+- **Bearbeiten:** Zur Wahl stehen nur die Zeilen, die in der Tabelle gerade sichtbar sind. Eine Liste mit 5.000 Einträgen wäre langsam und unübersichtlich.
+- **Viele Lieferanten:** Ein Diagramm zeigt höchstens acht. Lieferanten ohne eigene Farbe sind im Monatsdiagramm zusammengefasst.
+- **Sicherung:** Eine JSON-Datei statt der SQLite-Datei. Man kann sie lesen und vor dem Ersetzen vollständig prüfen. Eine fremde Datenbankdatei würde die App dagegen ungeprüft öffnen.
+- **Demo-Modus:** Die Datenbank hängt an der Sitzung, nicht an einem Cookie. Neuladen beginnt deshalb von vorn, dafür braucht es keine Einwilligung und keine Anmeldung.
+
 ## Betrieb
 
 - `start.command` merkt sich die installierte `requirements.txt` in `.venv` und installiert nur bei Änderungen neu.
-
 - Die App ist nur auf dem eigenen Rechner erreichbar (`server.address = "localhost"`), weil sie keine Anmeldung hat.

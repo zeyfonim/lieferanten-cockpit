@@ -7,7 +7,7 @@ from html import unescape
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src import datenbank, oberflaeche, pflege, sicherung
+from src import datenbank, gestaltung, oberflaeche, pflege, sicherung
 from src import kalkulation as kalk
 
 
@@ -500,3 +500,9 @@ def test_unerwarteter_fehler_ohne_traceback(monkeypatch):
 def test_anteile_mit_filter_nennen_die_auswahl():
     text = texte(seite("einkaufsanalyse", wert_filter_lieferanten=["L2", "L3"]))
     assert "In dieser Auswahl steht KabelPol für 76 % des Einkaufsvolumens" in text
+
+
+def test_css_klassen_nur_einmal_festgelegt():
+    """Ein zweites Mal derselbe Name verändert unbemerkt andere Stellen."""
+    namen = re.findall(r"^(\.lc-[\w-]+) \{", gestaltung.CSS, flags=re.M)
+    assert len(namen) > 5 and len(namen) == len(set(namen))

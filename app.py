@@ -18,7 +18,7 @@ seite = st.navigation([
     st.Page("pages/daten.py", title="Daten"),
 ])
 if demo.aktiv():
-    gestaltung.marke("Demodaten", demo.HINWEIS)
+    gestaltung.hinweiszeile("Demodaten", demo.HINWEIS)
 try:
     seite.run()
 except Exception:
