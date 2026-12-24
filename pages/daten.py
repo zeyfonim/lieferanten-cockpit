@@ -1,8 +1,10 @@
-"""Seite Daten: ansehen, anlegen, ändern, löschen, importieren."""
+"""Seite Daten: ansehen, suchen, anlegen, ändern, löschen, importieren, sichern."""
+
+from datetime import date
 
 import streamlit as st
 
-from src import datenbank, export_excel, gestaltung, import_excel, oberflaeche, pflege
+from src import datenbank, export_excel, gestaltung, import_excel, oberflaeche, pflege, sicherung
 from src import format_de as f
 from src.gestaltung import Spalte
 from src.import_excel import TABELLEN
@@ -10,16 +12,21 @@ from src.import_excel import TABELLEN
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 TITEL = {"lieferanten": "Lieferanten", "artikel": "Artikel", "angebote": "Angebote",
          "staffelpreise": "Staffelpreise", "bestellungen": "Bestellungen"}
-EINZAHL = {"lieferanten": "Lieferant", "artikel": "Artikel", "angebote": "Angebot", "staffelpreise": "Staffelpreis"}
+EINZAHL = {"lieferanten": "Lieferant", "artikel": "Artikel", "angebote": "Angebot", "staffelpreise": "Staffelpreis",
+           "bestellungen": "Bestellung"}
+ZEILEN_JE_SEITE = 25
 TABELLEN_ART = {name: spalte.art for spalten in TABELLEN.values() for name, spalte in spalten.items()}
 NEU = "__neu__"
 STARTWERTE = {"ist_eu": 1, "waehrung": "EUR", "skonto": 0, "zollsatz": 0, "importfracht_fix": 0,
-              "importfracht_je_stueck": 0, "lieferung_abwicklung_fix": 0, "mindestmenge": 1}
+              "importfracht_je_stueck": 0, "lieferung_abwicklung_fix": 0, "mindestmenge": 1,
+              "verzug_tage": 0, "reklamation_stueck": 0, "bestelldatum": date.today().isoformat()}
 HINWEISE = {
     "skonto": gestaltung.GLOSSAR["Skonto"] + " Ohne Skonto: 0.",
     "zollsatz": "Wird nur bei Lieferanten außerhalb der EU berechnet. Zum Beispiel 4 für 4 %.",
     "mindestmenge": gestaltung.GLOSSAR["Mindestmenge"],
     "ab_menge": "Ab dieser Bestellmenge gilt der neue Preis, und zwar für die ganze Bestellung.",
+    "stueckpreis_eur": "Bezahlter Preis je Stück in Euro, ohne Fracht und Zoll.",
+    "verzug_tage": gestaltung.GLOSSAR["Lieferverzug"] + " Pünktlich: 0.",
     "importfracht_fix": "Fester Betrag je Bestellung. Zählt nur bei Lieferanten außerhalb der EU.",
     "importfracht_je_stueck": "Zählt nur bei Lieferanten außerhalb der EU.",
     "lieferung_abwicklung_fix": "Fester Betrag je Bestellung, zum Beispiel Lieferung und Papiere.",
@@ -46,10 +53,14 @@ def zelle(wert, name: str, namen: dict[str, dict[str, str]]) -> str:
     return f.zahl(wert, 1 if name.startswith("punkte_") else 2)
 
 
-def tabelle_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]]) -> None:
+def spalten_der(tabelle: str) -> list[str]:
     # Bei Lieferanten, Artikeln und Angeboten stehen Namen vorn, die ID ist nur im Formular wichtig.
     ohne_id = tabelle in ("lieferanten", "artikel", "angebote")
-    spalten = [s for s in TABELLEN[tabelle] if not ohne_id or s not in pflege.schluessel(tabelle)]
+    return [s for s in TABELLEN[tabelle] if not ohne_id or s not in pflege.schluessel(tabelle)]
+
+
+def tabelle_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]]) -> None:
+    spalten = spalten_der(tabelle)
     # Die drei Punktzahlen teilen sich eine Spalte, sonst passt die Tabelle nicht in schmale Fenster.
     punkte = [s for s in spalten if s.startswith("punkte_")]
     einzeln = [s for s in spalten if s not in punkte]
@@ -61,7 +72,63 @@ def tabelle_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str
             + ([" / ".join(zelle(z[s], s, namen) for s in punkte)] if punkte else [])
             for z in zeilen
         ],
+        sortierbar=True,
     )
+
+
+def filter_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]]) -> list[dict]:
+    """Suche und Filter über der Tabelle. Rückgabe: die passenden Zeilen."""
+    felder = ["suche"] + [s for s in ("lieferant_id", "artikel_id") if s in TABELLEN[tabelle]]
+    mit_datum = tabelle == "bestellungen"
+    platz = iter(st.columns([3] + [3] * (len(felder) - 1) + [2] * 2 * mit_datum))
+    suche = next(platz).text_input("Suche", key=oberflaeche.merken(f"suche_{tabelle}", ""), max_chars=80,
+                                   placeholder="Name, ID, Land …" if tabelle == "lieferanten" else "Text oder Zahl")
+    auswahl = {}
+    for spalte, alle in (("lieferant_id", "Alle Lieferanten"), ("artikel_id", "Alle Artikel")):
+        if spalte in felder:
+            auswahl[spalte] = next(platz).multiselect(
+                pflege.BEZEICHNUNG[spalte], list(namen[spalte]), format_func=namen[spalte].get, placeholder=alle,
+                wrap=True, key=oberflaeche.merken(f"daten_{tabelle}_{spalte}", [], erlaubt=namen[spalte]),
+            )
+    von, bis = (
+        next(platz).date_input(titel, format="DD.MM.YYYY", key=oberflaeche.merken(f"daten_{titel}", None),
+                               min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))
+        if mit_datum else None for titel in ("Von", "Bis")
+    )
+    if von and bis and von > bis:
+        st.error("Das Datum „Von“ liegt nach dem Datum „Bis“. Bitte korrigieren Sie den Zeitraum.")
+        return []
+    return pflege.filtern(
+        zeilen, suche, lambda z: " ".join(str(zelle(z[s], s, namen)) for s in TABELLEN[tabelle]),
+        auswahl.get("lieferant_id"), auswahl.get("artikel_id"),
+        von.isoformat() if von else None, bis.isoformat() if bis else None,
+    )
+
+
+def bestellungen_anzeigen(zeilen: list[dict], namen: dict[str, dict[str, str]]) -> list[dict]:
+    """Bestellungen seitenweise. Ein Klick auf den Kopf sortiert alle, nicht nur diese Seite."""
+    spalten = spalten_der("bestellungen")
+    nach, absteigend = st.session_state.get("wert_sortierung", ("bestelldatum", True))
+    zeilen = sorted(zeilen, key=lambda z: namen[nach][z[nach]].lower() if nach in namen else z[nach], reverse=absteigend)
+    seiten = max(1, -(-len(zeilen) // ZEILEN_JE_SEITE))
+    # Andere Auswahl oder Sortierung: wieder auf Seite 1
+    ort = f"{len(zeilen)}_{nach}_{absteigend}"
+    nummer = st.session_state.get(f"seite_{ort}", 1)
+    sichtbar = zeilen[(nummer - 1) * ZEILEN_JE_SEITE: nummer * ZEILEN_JE_SEITE]
+    klick = gestaltung.tabelle_mit_seiten(
+        [Spalte(pflege.BEZEICHNUNG[s], TABELLEN_ART[s] in ("zahl", "ganzzahl")) for s in spalten],
+        [[zelle(z[s], s, namen) for s in spalten] for z in sichtbar],
+        (spalten.index(nach), absteigend), key="tabelle_bestellungen",
+    )
+    if klick is not None:
+        # Erster Klick auf eine Spalte: aufsteigend, noch einmal: umgekehrt
+        st.session_state["wert_sortierung"] = (spalten[klick], spalten[klick] == nach and not absteigend)
+        st.rerun()
+    links, rechts = st.columns([1, 3], vertical_alignment="bottom")
+    if seiten > 1:
+        links.number_input(f"Seite (1 bis {f.zahl(seiten)})", 1, seiten, key=f"seite_{ort}")
+    rechts.caption(f"{f.anzahl(len(zeilen), 'Bestellung', 'Bestellungen')} gefunden. Klick auf eine Spalte sortiert alle.")
+    return sichtbar
 
 
 def fertig(meldung: str) -> None:
@@ -71,9 +138,12 @@ def fertig(meldung: str) -> None:
     st.rerun()
 
 
-def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]], runde: int) -> None:
+def formular(
+    conn, tabelle: str, zeilen: list[dict], sichtbar: list[dict], namen: dict[str, dict[str, str]], runde: int,
+) -> None:
+    """Zum Bearbeiten stehen die gerade sichtbaren Zeilen zur Wahl, so bleibt die Liste kurz."""
     schluessel = pflege.schluessel(tabelle)
-    je_id = {pflege.kennung(tabelle, z): z for z in zeilen}
+    je_id = {pflege.kennung(tabelle, z): z for z in sichtbar}
 
     def bezeichnung(id_wert: str) -> str:
         if id_wert == NEU:
@@ -83,14 +153,18 @@ def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, 
             return f"{namen['lieferant_id'][z['lieferant_id']]}, {namen['artikel_id'][z['artikel_id']]}"
         if tabelle == "staffelpreise":
             return f"{namen['angebot_id'][z['angebot_id']]}, ab {f.zahl(z['ab_menge'])} Stück"
+        if tabelle == "bestellungen":
+            return (f"{id_wert}: {f.datum(z['bestelldatum'])}, {namen['lieferant_id'][z['lieferant_id']]}, "
+                    f"{namen['artikel_id'][z['artikel_id']]}, {f.zahl(z['menge'])} Stück")
         return z["name"]
 
     gestaltung.abschnitt("Anlegen und bearbeiten")
     auswahl = st.selectbox("Was möchten Sie tun?", [NEU, *je_id], format_func=bezeichnung,
-                           key=f"auswahl_{tabelle}_{runde}")
+                           key=f"auswahl_{tabelle}_{runde}",
+                           help="Zur Wahl stehen die Zeilen, die oben in der Tabelle zu sehen sind.")
     neu = auswahl == NEU
     if neu:
-        start = STARTWERTE | ({schluessel[0]: pflege.naechste_id(tabelle, list(je_id))}
+        start = STARTWERTE | ({schluessel[0]: pflege.naechste_id(tabelle, [z[schluessel[0]] for z in zeilen])}
                               if tabelle in pflege.KUERZEL else {})
     else:
         start = je_id[auswahl]
@@ -111,6 +185,9 @@ def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, 
                     titel, list(optionen), format_func=optionen.get, key=key, help=hilfe,
                     index=list(optionen).index(wert) if wert in optionen else None, placeholder="Bitte wählen",
                 )
+            elif TABELLEN_ART[name] == "datum":
+                eingaben[name] = platz.date_input(titel, date.fromisoformat(wert), format="DD.MM.YYYY", key=key,
+                                                  min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))
             else:
                 text = "" if wert is None else pflege.eingabetext(name, wert)
                 eingaben[name] = platz.text_input(titel, text, key=key, help=hilfe, max_chars=80)
@@ -187,7 +264,31 @@ def importieren(conn, runde: int) -> None:
         fertig(f"Import abgeschlossen. {inhalt}.")
 
 
-gestaltung.kopf("Daten", "Lieferanten, Artikel und Angebote pflegen oder eine Excel-Datei importieren")
+def sichern(conn, runde: int) -> None:
+    st.write("Die Sicherung enthält alle Tabellen mit Staffelpreisen, Bestellungen und gespeicherten Szenarien in "
+             "einer Datei. Beim Wiederherstellen ersetzt sie **alle** heutigen Daten.")
+    st.download_button("Sicherung herunterladen", sicherung.erstellen(conn), mime="application/json",
+                       file_name=f"Lieferanten-Cockpit_Sicherung_{date.today().isoformat()}.json", on_click="ignore")
+    datei = st.file_uploader("Aus einer Sicherung wiederherstellen (.json)", type=["json"], key=f"sicherung_{runde}")
+    if datei is None:
+        return
+    try:
+        erstellt, tabellen = sicherung.lesen(datei.getvalue())
+    except sicherung.SicherungsFehler as fehler:
+        st.error(str(fehler))
+        return
+    st.write(f"Sicherung vom {f.datum(erstellt)}. Das ändert sich:" if erstellt else "Das ändert sich:")
+    titel = TITEL | {"szenarien": "Gespeicherte Szenarien"}
+    gestaltung.tabelle(
+        [Spalte("Tabelle"), Spalte("Zeilen heute", True), Spalte("Zeilen danach", True)],
+        [[titel[t], f.zahl(len(datenbank.abfrage(conn, f"tabelle_{t}"))), f.zahl(len(tabellen[t]))] for t in titel],
+    )
+    if st.button("Alle Daten durch die Sicherung ersetzen", type="primary"):
+        datenbank.tabellen_ersetzen(conn, tabellen)
+        fertig("Die Sicherung ist wiederhergestellt.")
+
+
+gestaltung.kopf("Daten", "Lieferanten, Artikel, Angebote und Bestellungen pflegen, importieren und sichern")
 st.sidebar.caption(oberflaeche.DEMO_HINWEIS)
 if "daten_meldung" in st.session_state:
     st.success(st.session_state.pop("daten_meldung"))
@@ -195,7 +296,7 @@ runde = st.session_state.get("daten_runde", 0)
 
 with datenbank.verbindung() as conn:
     ansicht = st.segmented_control(
-        "Bereich", [*TITEL, "import"], format_func=lambda x: TITEL.get(x, "Import"), label_visibility="collapsed",
+        "Bereich", [*TITEL, "import"], format_func=lambda x: TITEL.get(x, "Import & Sicherung"), label_visibility="collapsed",
         key=oberflaeche.merken("ansicht", "lieferanten", erlaubt=[*TITEL, "import"]),
     )
     lieferanten = datenbank.abfrage(conn, "tabelle_lieferanten").set_index("lieferant_id")["name"].to_dict()
@@ -208,6 +309,8 @@ with datenbank.verbindung() as conn:
     if ansicht == "import":
         gestaltung.abschnitt("Daten importieren")
         importieren(conn, runde)
+        gestaltung.abschnitt("Alle Daten sichern")
+        sichern(conn, runde)
         gestaltung.abschnitt("Auf Demodaten zurücksetzen")
         with st.popover("Zurücksetzen"):
             st.write("Alle Tabellen werden durch die Demodaten ersetzt. Eigene Daten und gespeicherte Szenarien "
@@ -217,24 +320,26 @@ with datenbank.verbindung() as conn:
                 fertig("Die Demodaten sind wiederhergestellt.")
     else:
         zeilen = datenbank.abfrage(conn, f"tabelle_{ansicht}").to_dict("records")
+        sichtbar = []
         if not zeilen:
-            gestaltung.leer(f"Noch keine {TITEL[ansicht]}", "Importieren Sie eine Datei im Bereich „Import“."
-                            if ansicht == "bestellungen" else "Legen Sie unten den ersten Datensatz an oder importieren "
-                                                              "Sie eine Datei im Bereich „Import“.")
-        elif ansicht == "bestellungen":
-            seiten = max(1, -(-len(zeilen) // 25))
-            nummer = st.number_input(f"Seite (1 bis {seiten})", 1, seiten, key=f"seite_{runde}") if seiten > 1 else 1
-            neueste = sorted(zeilen, key=lambda z: z["bestelldatum"], reverse=True)
-            tabelle_anzeigen(ansicht, neueste[(nummer - 1) * 25: nummer * 25], namen)
-            st.caption(f"{f.anzahl(len(zeilen), 'Bestellung', 'Bestellungen')}, neueste zuerst. Bestellungen kommen "
-                       f"aus der Warenwirtschaft und werden nur importiert.")
+            gestaltung.leer(f"Noch keine {TITEL[ansicht]}", "Legen Sie unten den ersten Datensatz an oder importieren "
+                                                            "Sie eine Datei im Bereich „Import & Sicherung“.")
         else:
-            tabelle_anzeigen(ansicht, zeilen, namen)
+            gefunden = filter_anzeigen(ansicht, zeilen, namen)
+            if not gefunden:
+                gestaltung.leer("Nichts gefunden", "Ändern Sie die Suche oder entfernen Sie einen Filter.")
+            elif ansicht == "bestellungen":
+                sichtbar = bestellungen_anzeigen(gefunden, namen)
+            else:
+                tabelle_anzeigen(ansicht, gefunden, namen)
+                if len(gefunden) < len(zeilen):
+                    st.caption(f"{f.zahl(len(gefunden))} von {f.zahl(len(zeilen))} Zeilen")
+                sichtbar = gefunden
 
-        if ansicht == "angebote" and not (lieferanten and namen["artikel_id"]):
-            st.write("Für ein Angebot brauchen Sie zuerst einen Lieferanten und einen Artikel.")
+        if ansicht in ("angebote", "bestellungen") and not (lieferanten and namen["artikel_id"]):
+            st.write("Dafür brauchen Sie zuerst einen Lieferanten und einen Artikel.")
         elif ansicht == "staffelpreise" and not namen["angebot_id"]:
             st.write("Für einen Staffelpreis brauchen Sie zuerst ein Angebot.")
-        elif ansicht != "bestellungen":
-            formular(conn, ansicht, zeilen, namen, runde)
+        else:
+            formular(conn, ansicht, zeilen, sichtbar, namen, runde)
 gestaltung.begriffe("Einstandspreis", "Skonto", "Mindestmenge", "Staffelpreis", "Lieferverzug")

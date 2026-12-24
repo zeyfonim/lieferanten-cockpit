@@ -66,7 +66,7 @@ for i, name in artikel.items():
 gestaltung.tabelle(
     [Spalte("Artikel"), Spalte("Günstigster Lieferant"), Spalte("Einstandspreis", True, "Einstandspreis"),
      Spalte("Vorsprung zum Zweiten", True), Spalte("Höchster Nutzwert", begriff="Nutzwert")],
-    zeilen, farben=marken, farbspalte=1,
+    zeilen, farben=marken, farbspalte=1, sortierbar=True,
 )
 
 # ------------------------------------------------------------------ Aussagen

@@ -20,13 +20,15 @@ BEZEICHNUNG = {
     "stueckpreis_eur": "Stückpreis (€)", "verzug_tage": "Verzug (Tage)",
     "reklamation_stueck": "Reklamiert (Stück)",
 }
-ID_BEZEICHNUNG = {"lieferanten": "Lieferanten-ID", "artikel": "Artikel-ID", "angebote": "Angebot-ID"}
+ID_BEZEICHNUNG = {"lieferanten": "Lieferanten-ID", "artikel": "Artikel-ID", "angebote": "Angebot-ID",
+                  "bestellungen": "Bestell-ID"}
 ANZAHLWORTE = {  # Einzahl und Mehrzahl für Löschhinweise
     "angebote": ("Angebot", "Angebote"), "staffelpreise": ("Staffelpreis", "Staffelpreise"), "bestellungen": ("Bestellung", "Bestellungen"),
     "szenarien": ("gespeichertes Szenario", "gespeicherte Szenarien"),
 }
 PROZENT_SPALTEN = ("skonto", "zollsatz")
-KUERZEL = {"lieferanten": "L", "artikel": "A", "angebote": "AN"}
+# Kürzel und Ziffern für neue IDs: L4, A4, AN10, B121
+KUERZEL = {"lieferanten": ("L", 1), "artikel": ("A", 1), "angebote": ("AN", 2), "bestellungen": ("B", 3)}
 
 
 def schluessel(tabelle: str) -> tuple[str, ...]:
@@ -41,9 +43,41 @@ def kennung(tabelle: str, zeile: dict) -> str:
 
 def naechste_id(tabelle: str, vorhandene: list[str]) -> str:
     """Schlägt die nächste freie ID vor: nach L3 kommt L4, nach AN09 kommt AN10."""
-    nummern = [int(n) for i in vorhandene for n in re.findall(rf"^{KUERZEL[tabelle]}(\d+)$", i)]
-    breite = 2 if tabelle == "angebote" else 1
-    return f"{KUERZEL[tabelle]}{max(nummern, default=0) + 1:0{breite}d}"
+    kuerzel, breite = KUERZEL[tabelle]
+    nummern = [int(n) for i in vorhandene for n in re.findall(rf"^{kuerzel}(\d+)$", i)]
+    return f"{kuerzel}{max(nummern, default=0) + 1:0{breite}d}"
+
+
+def _enthaelt(text: str, worte: list[str]) -> bool:
+    """Wörter dürfen überall stehen. Zahlen müssen vorn passen, sonst fände „7“ auch 4.987.
+
+    „1000“ findet auch 1.000.
+    """
+    text = text.lower()
+    text += " " + re.sub(r"(?<=\d)\.(?=\d{3})", "", text)
+    return all(
+        re.search(rf"(?<![\d.,]){re.escape(wort)}", text) if wort[0].isdigit() else wort in text for wort in worte
+    )
+
+
+def filtern(
+    zeilen: list[dict], suche: str = "", als_text=None,
+    lieferanten: list[str] | None = None, artikel: list[str] | None = None,
+    von: str | None = None, bis: str | None = None,
+) -> list[dict]:
+    """Zeilen, auf die alles zutrifft. Leere Filter gelten nicht.
+
+    suche: Jedes Wort muss in der Zeile vorkommen, so wie sie angezeigt wird (als_text).
+    """
+    worte = suche.lower().split()
+    return [
+        z for z in zeilen
+        if (not lieferanten or z["lieferant_id"] in lieferanten)
+        and (not artikel or z["artikel_id"] in artikel)
+        and (not von or z["bestelldatum"] >= von)
+        and (not bis or z["bestelldatum"] <= bis)
+        and (not worte or _enthaelt(als_text(z), worte))
+    ]
 
 
 def prozent_als_anteil(text: str):

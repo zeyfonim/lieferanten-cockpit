@@ -1,5 +1,6 @@
 """Aussagen in Sätzen: Empfehlung, Risiken und Auffälligkeiten. Alles aus den Daten berechnet."""
 
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
 
@@ -315,16 +316,21 @@ def einsparpotenzial(
     Beide Seiten werden mit den heutigen Angeboten gerechnet, damit der Vergleich fair ist.
     """
     geprueft, teurer, betrag = 0, 0, 0.0
+    # Wer bei welcher Menge der Günstigste ist, steht einmal je Artikel fest. Das spart bei vielen
+    # Bestellungen und Lieferanten die meiste Rechenzeit.
+    bereiche = {i: kalk.mengenbereiche(liste, kurs, frachtfaktor) for i, liste in angebote.items()}
+    je_paar = {(i, a.lieferant_id): a for i, liste in angebote.items() for a in liste}
     for b in bestellungen.itertuples():
-        kalkulationen = [
-            kalk.kalkuliere(a, int(b.menge), kurs, frachtfaktor) for a in angebote.get(b.artikel_id, [])
-        ]
-        eigene = [k for k in kalkulationen if k.angebot.lieferant_id == b.lieferant_id]
-        reihe = kalk.rangfolge(kalkulationen)
-        if not eigene or not reihe:
+        menge, eigenes = int(b.menge), je_paar.get((b.artikel_id, b.lieferant_id))
+        if eigenes is None:
+            continue
+        stelle = bisect_right(bereiche[b.artikel_id], menge, key=lambda bereich: bereich.von) - 1
+        sieger = bereiche[b.artikel_id][stelle].sieger
+        if not sieger:
             continue
         geprueft += 1
-        differenz = eigene[0].gesamtkosten - reihe[0].gesamtkosten
+        eigene, beste = (kalk.kalkuliere(a, menge, kurs, frachtfaktor) for a in (eigenes, sieger[0]))
+        differenz = eigene.gesamtkosten - beste.gesamtkosten
         if differenz > 0.005:
             teurer += 1
             betrag += differenz

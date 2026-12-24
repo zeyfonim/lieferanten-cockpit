@@ -95,7 +95,7 @@ gestaltung.tabelle(
         for k in sortiert
     ],
     farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert],
-    wichtig=0 if reihe else None,
+    wichtig=0 if reihe else None, sortierbar=True,
 )
 
 if oberflaeche.staffel_text(szenario.angebote):
@@ -128,7 +128,8 @@ if reihe and nutzwerte:
 
 # ------------------------------------------------------------------ Diagramm
 gestaltung.abschnitt(auswertung.kostenaufbau_titel(kalkulationen))
-st.plotly_chart(diagramme.kostenaufbau(sortiert), width="stretch", config=diagramme.EINSTELLUNGEN)
+st.plotly_chart(diagramme.kostenaufbau(sortiert[:diagramme.HOECHSTENS]), width="stretch", config=diagramme.EINSTELLUNGEN)
+oberflaeche.auswahl_hinweis(len(sortiert), "günstigsten")
 
 # ------------------------------------------------------------------- Details
 importe = [k for k in sortiert if k.einfuhrumsatzsteuer > 0]
@@ -156,7 +157,7 @@ with st.expander("So entsteht der risikobereinigte Preis"):
     gestaltung.tabelle(
         [Spalte("Lieferant"), Spalte("Einstandspreis", True), Spalte("Reklamationsquote", True, "Reklamationsquote"),
          Spalte("Lieferzeit (Tage)", True), Spalte("Zinszuschlag", True), Spalte("Risikobereinigter Preis", True)],
-        zeilen, farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert],
+        zeilen, farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert], sortierbar=True,
     )
 
 with st.expander("Rechenweg Schritt für Schritt"):

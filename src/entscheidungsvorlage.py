@@ -138,9 +138,12 @@ def erstellen(
     if not reihe:
         raise ValueError("Ohne lieferbaren Lieferanten gibt es keine Empfehlung.")
     alle = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
-    gezeigt = alle[:MAX_LIEFERANTEN]
     punkte = {n.kalkulation.angebot.lieferant_id: n.gesamt for n in nutzwerte}
     entscheidung = kalk.entscheidung(kalkulationen, risiko, nutzwerte)
+    # Wer im Text empfohlen wird, steht immer in der Tabelle, auch wenn er nicht zu den günstigsten zählt.
+    genannt = {beste[0].angebot.lieferant_id for beste in entscheidung.kriterien.values()}
+    gezeigt = sorted(alle, key=lambda k: k.angebot.lieferant_id not in genannt)[:MAX_LIEFERANTEN]
+    gezeigt = [k for k in alle if k in gezeigt]
     datum = datum or date.today()
     bereiche = [b for b in kalk.mengenbereiche([k.angebot for k in kalkulationen], kurs, frachtfaktor) if b.sieger]
     prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}

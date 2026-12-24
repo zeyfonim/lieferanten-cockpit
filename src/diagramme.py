@@ -17,6 +17,8 @@ LIEFERANTEN_FARBEN = [
     "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647",
 ]
 WEITERE_LIEFERANTEN = "#999999"
+# Mehr Linien oder Balken liest niemand. Die Tabellen daneben zeigen immer alle.
+HOECHSTENS = 8
 
 # Kostenbausteine sind keine Lieferanten, daher Abstufungen der Akzentfarbe.
 BAUSTEIN_FARBEN = {
@@ -108,9 +110,16 @@ def preis_nach_menge(
     """Einstandspreis nach Menge; gepunktet = unter der Mindestmenge des Lieferanten.
 
     Punkte markieren die Mengen, ab denen ein anderer Lieferant am günstigsten ist.
+    Gezeichnet werden höchstens HOECHSTENS Lieferanten: zuerst die Sieger der Bereiche, dann die
+    günstigsten bei der aktuellen Menge.
     """
     def preis(angebot, stueck):
         return kalk.kalkuliere(angebot, stueck, kurs, frachtfaktor).einstandspreis
+
+    if len(angebote) > HOECHSTENS:
+        sieger = {b.sieger[0].lieferant_id for b in bereiche if b.sieger}
+        angebote = sorted(angebote, key=lambda a: (a.lieferant_id not in sieger, menge < a.mindestmenge,
+                                                   preis(a, menge)))[:max(HOECHSTENS, len(sieger))]
 
     # Der erste Bereich mit einem Sieger ist nur der Beginn der Lieferbarkeit, kein Wechsel.
     wechsel = [b for b in bereiche if b.sieger][1:]
@@ -204,7 +213,15 @@ def balken_je_lieferant(
 def volumen_je_monat(
     monate: list[str], reihen: list[tuple[str, str, list[float]]], farben: dict[str, str]
 ) -> go.Figure:
-    """Gestapelte Säulen je Monat ('2026-03'). reihen: (lieferant_id, Name, Werte je Monat)."""
+    """Gestapelte Säulen je Monat ('2026-03'). reihen: (lieferant_id, Name, Werte je Monat).
+
+    Lieferanten ohne eigene Farbe wären nicht zu unterscheiden, sie werden zusammengefasst.
+    """
+    ohne_farbe = [r for r in reihen if farben[r[0]] == WEITERE_LIEFERANTEN]
+    if len(ohne_farbe) > 1:
+        summe = [sum(werte) for werte in zip(*(r[2] for r in ohne_farbe))]
+        reihen = [r for r in reihen if r not in ohne_farbe]
+        reihen.append((ohne_farbe[0][0], f"{len(ohne_farbe)} weitere Lieferanten", summe))
     fig = go.Figure()
     for lieferant_id, name, werte in reihen:
         fig.add_bar(

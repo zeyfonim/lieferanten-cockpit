@@ -36,6 +36,8 @@ EINFUEGEN = {
     "szenarien": """
         INSERT INTO szenarien (name, artikel_id, menge, kurs, frachtfaktor)
         VALUES (:name, :artikel_id, :menge, :kurs, :frachtfaktor)""",
+    "lieferant_farben": """
+        INSERT INTO lieferant_farben VALUES (:lieferant_id, :nummer)""",
 }
 AENDERN = {
     "lieferanten": """
@@ -58,6 +60,12 @@ AENDERN = {
     "staffelpreise": """
         UPDATE staffelpreise SET preis = :preis
         WHERE angebot_id = :angebot_id AND ab_menge = :ab_menge""",
+    "bestellungen": """
+        UPDATE bestellungen SET
+            bestelldatum = :bestelldatum, lieferant_id = :lieferant_id, artikel_id = :artikel_id,
+            menge = :menge, stueckpreis_eur = :stueckpreis_eur, verzug_tage = :verzug_tage,
+            reklamation_stueck = :reklamation_stueck
+        WHERE bestell_id = :bestell_id""",
 }
 # Abhängige Datensätze zuerst, sonst verbietet der Fremdschlüssel das Löschen.
 LOESCHEN = {
@@ -79,6 +87,7 @@ LOESCHEN = {
         "DELETE FROM angebote WHERE angebot_id = :id",
     ],
     "staffelpreise": ["DELETE FROM staffelpreise WHERE angebot_id = :angebot_id AND ab_menge = :ab_menge"],
+    "bestellungen": ["DELETE FROM bestellungen WHERE bestell_id = :id"],
     "szenarien": ["DELETE FROM szenarien WHERE szenario_id = :id"],
 }
 LEEREN = {
@@ -88,6 +97,7 @@ LEEREN = {
     "staffelpreise": "DELETE FROM staffelpreise",
     "bestellungen": "DELETE FROM bestellungen",
     "szenarien": "DELETE FROM szenarien",
+    "lieferant_farben": "DELETE FROM lieferant_farben",
 }
 
 

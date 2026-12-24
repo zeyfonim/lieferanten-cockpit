@@ -44,6 +44,7 @@ st.plotly_chart(
     ),
     width="stretch", config=diagramme.EINSTELLUNGEN,
 )
+oberflaeche.auswahl_hinweis(len(szenario.angebote), "wichtigsten")
 st.caption(
     "Fett: Bereich der aktuellen Menge. Schwarze Punkte: Hier wechselt der günstigste Lieferant. "
     "Gepunktete Linie: unter der Mindestmenge, nicht bestellbar."
@@ -202,7 +203,7 @@ with st.expander("Vergleich mit dem Basisszenario"):
              oberflaeche.lieferbar_text(neu)]
             for alt, neu in zip(basis, kalkulationen)
         ],
-        farben=[szenario.farben[k.angebot.lieferant_id] for k in kalkulationen],
+        farben=[szenario.farben[k.angebot.lieferant_id] for k in kalkulationen], sortierbar=True,
     )
     st.caption(f"Basis: {f.zahl(kalk.BASIS_MENGE)} Stück, Kurs {f.zahl(kalk.BASIS_KURS, 2)}, "
                f"Frachtfaktor {f.zahl(kalk.BASIS_FRACHTFAKTOR, 1)}.")

@@ -7,7 +7,7 @@ from html import unescape
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src import datenbank, oberflaeche
+from src import datenbank, oberflaeche, pflege, sicherung
 from src import kalkulation as kalk
 
 
@@ -380,8 +380,82 @@ def test_angebot_doppelt():
     assert "gibt es schon ein Angebot" in texte(test)
 
 
-def test_bestellungen_ansehen():
-    assert "120 Bestellungen" in " ".join(c.value for c in seite("daten", wert_ansicht="bestellungen").caption)
+def bestellung(bestell_id):
+    with datenbank.verbindung() as conn:
+        alle = datenbank.abfrage(conn, "tabelle_bestellungen").set_index("bestell_id")
+    return alle.loc[bestell_id].to_dict() if bestell_id in alle.index else None
+
+
+def test_bestellung_anlegen_aendern_loeschen():
+    test = seite("daten", wert_ansicht="bestellungen")
+    assert "120 Bestellungen" in " ".join(c.value for c in test.caption)
+    assert feld(test, "Bestell-ID").value == "B121"
+    lieferant, artikel = ([e for e in test.selectbox if e.label == n][0] for n in ("Lieferant", "Artikel"))
+    lieferant.select("L2")
+    artikel.select("A1")
+    feld(test, "Menge").input("1.000")
+    feld(test, "Reklamiert (Stück)").input("1001")
+    feld(test, "Stückpreis (€)").input("2,35")
+    next(d for d in test.date_input if d.label == "Datum").set_value(date(2026, 12, 20))
+    knopf(test, "Anlegen").click().run()
+    assert "darf nicht größer als" in texte(test) and bestellung("B121") is None
+    feld(test, "Reklamiert (Stück)").input("4")
+    knopf(test, "Anlegen").click().run()
+    assert "Bestellung angelegt." in texte(test)
+    assert bestellung("B121") == {
+        "bestelldatum": "2026-12-20", "lieferant_id": "L2", "artikel_id": "A1", "menge": 1000,
+        "stueckpreis_eur": 2.35, "verzug_tage": 0, "reklamation_stueck": 4}
+
+    feld(test, "Suche").input("B121").run()
+    test.selectbox[0].select("B121").run()
+    feld(test, "Verzug (Tage)").input("3")
+    knopf(test, "Änderungen speichern").click().run()
+    assert bestellung("B121")["verzug_tage"] == 3 and bestellung("B120")
+    test.selectbox[0].select("B121").run()
+    test.checkbox[0].check().run()
+    knopf(test, "Löschen").click().run()
+    assert bestellung("B121") is None and bestellung("B120")
+
+
+def test_daten_suche_und_filter():
+    test = seite("daten", wert_suche_lieferanten="polen")
+    assert "KabelPol" in texte(test) and "Shenzhen" not in texte(test)
+    assert "Nichts gefunden" in texte(seite("daten", wert_suche_lieferanten="gibt es nicht"))
+    test = seite("daten", wert_ansicht="bestellungen", wert_daten_bestellungen_lieferant_id=["L1"],
+                 wert_daten_Von=date(2026, 6, 1))
+    with datenbank.verbindung() as conn:
+        alle = datenbank.abfrage(conn, "tabelle_bestellungen")
+    erwartet = ((alle["lieferant_id"] == "L1") & (alle["bestelldatum"] >= "2026-06-01")).sum()
+    assert f"{erwartet} Bestellungen gefunden" in " ".join(c.value for c in test.caption)
+    falsch = seite("daten", wert_ansicht="bestellungen", wert_daten_Von=date(2026, 6, 1), wert_daten_Bis=date(2026, 5, 1))
+    assert "Bitte korrigieren Sie den Zeitraum" in texte(falsch)
+
+
+def test_bestellungen_sortieren_und_blaettern():
+    test = seite("daten", wert_ansicht="bestellungen", wert_sortierung=("menge", True))
+    with datenbank.verbindung() as conn:
+        mengen = sorted(datenbank.abfrage(conn, "tabelle_bestellungen")["menge"], reverse=True)
+    assert f"{mengen[0]:,} Stück".replace(",", ".") in test.selectbox[0].options[1]
+    test.number_input[0].set_value(2).run()
+    assert f"{mengen[25]:,} Stück".replace(",", ".") in test.selectbox[0].options[1]
+
+
+def test_sicherung_und_wiederherstellen():
+    with datenbank.verbindung() as conn:
+        pflege.szenario_speichern(conn, {"name": "S", "artikel_id": "A1", "menge": 5, "kurs": 1.1, "frachtfaktor": 1})
+        inhalt = sicherung.erstellen(conn)
+        vorher = {t: datenbank.abfrage(conn, f"tabelle_{t}") for t in datenbank.EINFUEGEN}
+    leeren()
+    test = seite("daten", wert_ansicht="import")
+    test.file_uploader[1].upload("sicherung.json", inhalt, "application/json").run()
+    assert "Bestellungen 0 120" in texte(test)
+    knopf(test, "Alle Daten durch die Sicherung ersetzen").click().run()
+    assert "Die Sicherung ist wiederhergestellt" in texte(test)
+    with datenbank.verbindung() as conn:
+        assert all(datenbank.abfrage(conn, f"tabelle_{t}").equals(vorher[t]) for t in vorher)
+
+    test.file_uploader[1].upload("falsch.json", b'{"a": 1}', "application/json").run()
+    assert "keine Sicherung aus dem Lieferanten-Cockpit" in texte(test)
 
 
 def test_daten_import_und_zuruecksetzen():

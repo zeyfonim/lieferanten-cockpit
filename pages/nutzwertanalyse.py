@@ -65,7 +65,7 @@ gestaltung.tabelle(
         [k.angebot.lieferant] + ["–"] * len(kalk.STANDARD_GEWICHTE) + ["nicht lieferbar"] for k in nicht_lieferbar
     ],
     farben=[szenario.farben[k.angebot.lieferant_id] for k in [n.kalkulation for n in nutzwerte] + nicht_lieferbar],
-    wichtig=0 if bester else None,
+    wichtig=0 if bester else None, sortierbar=True,
 )
 if not nutzwerte:
     st.stop()
@@ -103,7 +103,7 @@ gestaltung.tabelle(
          f.zahl(a.punkte_qualitaet, 2), f.zahl(vorschlag[a.lieferant_id], 2) if a.lieferant_id in vorschlag else "–"]
         for a in szenario.angebote
     ],
-    farben=[szenario.farben[a.lieferant_id] for a in szenario.angebote],
+    farben=[szenario.farben[a.lieferant_id] for a in szenario.angebote], sortierbar=True,
 )
 st.caption("Vorschlag: 10 − 2 × Reklamationsquote in %, mindestens 0. Die Quote zählt alle Artikel eines Lieferanten. "
            "Übernommene Punkte stehen danach in den Stammdaten und gelten für alle Artikel.")

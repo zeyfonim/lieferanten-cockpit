@@ -2,11 +2,13 @@
 
 from dataclasses import dataclass
 from html import escape as _escape
+from pathlib import Path
 
 import streamlit as st
 
 from src import format_de as f
 
+SORTIEREN_JS = Path(__file__).parent.parent / "assets" / "sortieren.js"
 AKZENT = "#1f4e79"
 TEXT = "#1c2430"
 TEXT_LEISE = "#5b6573"
@@ -60,6 +62,10 @@ CSS = f"""
 .lc-tabelle th:last-child, .lc-tabelle td:last-child {{ padding-right: 0; }}
 .lc-tabelle .zahl + :not(.zahl) {{ padding-left: 1.6rem; }}
 .lc-tabelle tr.wichtig td {{ font-weight: 600; }}
+.lc-tabelle th.sortierbar {{ cursor: pointer; }}
+.lc-tabelle th.sortierbar:hover {{ color: {AKZENT}; }}
+.lc-tabelle th[aria-sort="ascending"]::after {{ content: " ↑"; color: {AKZENT}; }}
+.lc-tabelle th[aria-sort="descending"]::after {{ content: " ↓"; color: {AKZENT}; }}
 .lc-tabelle abbr {{ text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }}
 .lc-marke {{ display: flex; gap: .5rem; min-width: 7.5rem; }}
 .lc-punkt {{ flex: none; width: 10px; height: 10px; border-radius: 2px; margin-top: .3rem; }}
@@ -120,6 +126,8 @@ class Zelle:
 
 def einrichten() -> None:
     st.html(CSS)
+    # Nur eigener, fester Code aus assets/, nie Text aus den Daten.
+    st.html(f"<script>{SORTIEREN_JS.read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
 
 
 def kopf(titel: str, unterzeile: str | None = None) -> None:
@@ -148,19 +156,24 @@ def kennzahlen(karten: list[tuple[str, str, str]]) -> None:
     st.html(f'<div class="lc-karten">{inhalt}</div>')
 
 
-def tabelle(
-    spalten: list[Spalte], zeilen: list[list[str]],
-    farben: list[str] | None = None, farbspalte: int = 0, wichtig: int | None = None,
-) -> None:
-    """Tabelle über die volle Breite. farben: Farbmarke je Zeile in farbspalte, wichtig: fette Zeile."""
+def _tabelle_html(
+    spalten: list[Spalte], zeilen: list[list[str]], farben: list[str] | None, farbspalte: int,
+    wichtig: int | None, sortierbar: bool, sortiert_nach: tuple[int, bool] | None = None,
+) -> str:
     kopfzellen = []
-    for s in spalten:
+    for nummer, s in enumerate(spalten):
         text = escape(s.titel)
         for wort, getrennt in TRENNEN.items():
             text = text.replace(wort, getrennt)
         if s.begriff:
             text = f'<abbr title="{escape(GLOSSAR[s.begriff])}">{text}</abbr>'
-        kopfzellen.append(f'<th class="{"zahl" if s.ist_zahl else ""}">{text}</th>')
+        klasse, sortierung = "zahl" if s.ist_zahl else "", ""
+        if sortierbar:
+            richtung = "none"
+            if sortiert_nach and sortiert_nach[0] == nummer:
+                richtung = "descending" if sortiert_nach[1] else "ascending"
+            klasse, sortierung = f"{klasse} sortierbar", f' tabindex="0" aria-sort="{richtung}"'
+        kopfzellen.append(f'<th class="{klasse}"{sortierung}>{text}</th>')
 
     koerper = []
     for nummer, zeile in enumerate(zeilen):
@@ -174,10 +187,53 @@ def tabelle(
                 inhalt = f'<div class="lc-marke">{punkt}<span>{inhalt}</span></div>'
             zellen.append(f'<td class="{"zahl" if s.ist_zahl else ""}">{inhalt}</td>')
         koerper.append(f'<tr class="{"wichtig" if nummer == wichtig else ""}">{"".join(zellen)}</tr>')
-    st.html(
+    return (
         f'<div class="lc-rahmen"><table class="lc-tabelle"><thead><tr>{"".join(kopfzellen)}</tr></thead>'
         f'<tbody>{"".join(koerper)}</tbody></table></div>'
     )
+
+
+def tabelle(
+    spalten: list[Spalte], zeilen: list[list[str]],
+    farben: list[str] | None = None, farbspalte: int = 0, wichtig: int | None = None,
+    sortierbar: bool = False,
+) -> None:
+    """Tabelle über die volle Breite. farben: Farbmarke je Zeile in farbspalte, wichtig: fette Zeile.
+
+    sortierbar: Klick auf den Spaltenkopf sortiert im Browser (assets/sortieren.js).
+    """
+    st.html(_tabelle_html(spalten, zeilen, farben, farbspalte, wichtig, sortierbar))
+
+
+def tabelle_mit_seiten(
+    spalten: list[Spalte], zeilen: list[list[str]], sortiert_nach: tuple[int, bool], key: str,
+) -> int | None:
+    """Wie tabelle(), aber sortiert wird in Python, weil der Browser nur eine Seite der Daten kennt.
+
+    Rückgabe: Nummer der angeklickten Spalte oder None.
+    """
+    ergebnis = _klickbare_tabelle(
+        data=_tabelle_html(spalten, zeilen, None, 0, None, True, sortiert_nach),
+        key=key, on_spalte_change=lambda: None,
+    )
+    return ergebnis.spalte
+
+
+# Zeigt fertiges HTML aus _tabelle_html() (dort ist jeder Text maskiert) und meldet Klicks auf den Kopf.
+_klickbare_tabelle = st.components.v2.component(
+    "klickbare_tabelle", html="<div></div>", isolate_styles=False,
+    js="""
+export default function({ data, parentElement, setTriggerValue }) {
+  const ziel = parentElement.querySelector("div");
+  if (ziel.innerHTML !== data) ziel.innerHTML = data;
+  ziel.querySelectorAll("th").forEach((kopf, nummer) => {
+    const melden = () => setTriggerValue("spalte", nummer);
+    kopf.onclick = melden;
+    kopf.onkeydown = (e) => { if (e.key === "Enter") melden(); };
+  });
+}
+""",
+)
 
 
 def liste(saetze: list[str]) -> None:

@@ -228,3 +228,9 @@ def staffel_text(angebote: list[kalk.Angebot]) -> str | None:
 
 def lieferbar_text(k: kalk.Kalkulation) -> str:
     return "ja" if k.lieferbar else f"nein, erst ab {f.zahl(k.angebot.mindestmenge)} Stück"
+
+
+def auswahl_hinweis(anzahl: int, welche: str) -> None:
+    """Unter einem Diagramm, das nicht alle Lieferanten zeigt."""
+    if anzahl > diagramme.HOECHSTENS:
+        st.caption(f"Das Diagramm zeigt die {diagramme.HOECHSTENS} {welche} von {f.zahl(anzahl)} Lieferanten.")

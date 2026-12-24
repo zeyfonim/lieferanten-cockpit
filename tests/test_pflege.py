@@ -76,6 +76,7 @@ def test_szenario_namen(conn):
 def test_naechste_id():
     assert pflege.naechste_id("lieferanten", ["L1", "L3", "Sonder"]) == "L4"
     assert pflege.naechste_id("angebote", ["AN09"]) == "AN10"
+    assert pflege.naechste_id("bestellungen", ["B119", "B120"]) == "B121"
     assert pflege.naechste_id("artikel", []) == "A1"
 
 
@@ -86,3 +87,11 @@ def test_farben_bleiben_beim_loeschen(conn):
     assert nachher == {"L2": vorher["L2"], "L3": vorher["L3"]}
     speichern(conn, "lieferanten", LIEFERANT)
     assert datenbank.farbnummern(conn) == nachher | {"L4": vorher["L1"]}
+
+
+@pytest.mark.parametrize("suche,treffer", [
+    ("", 2), ("kabel", 2), ("POL", 1), ("kabelpol 1000", 1), ("1.000", 1), ("7", 1), ("987", 0), ("24.12", 1),
+])
+def test_suche(suche, treffer):
+    zeilen = [{"t": "B01 24.12.2025 KabelPol 1.000"}, {"t": "B02 01.02.2026 Nordkabel 4.987 7"}]
+    assert len(pflege.filtern(zeilen, suche, lambda z: z["t"])) == treffer

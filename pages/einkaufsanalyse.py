@@ -91,7 +91,7 @@ gestaltung.tabelle(
          f.prozent(z.anteil_volumen, 0), f.zahl(tage[z.lieferant_id], 2), f.prozent(quote[z.lieferant_id], 2)]
         for z in volumen.itertuples()
     ],
-    farben=[farben[i] for i in volumen["lieferant_id"]],
+    farben=[farben[i] for i in volumen["lieferant_id"]], sortierbar=True,
 )
 
 # ----------------------------------------------------------------- Je Monat
@@ -110,13 +110,15 @@ st.plotly_chart(
 
 
 # --------------------------------------------------------- Zuverlässigkeit
-def balken(daten: pd.DataFrame, spalte: str, beschriftung) -> None:
+def balken(alle: pd.DataFrame, spalte: str, beschriftung) -> None:
+    daten = alle.sort_values(spalte, ascending=False, kind="stable").head(diagramme.HOECHSTENS)
     st.plotly_chart(
         diagramme.balken_je_lieferant(
             list(daten["lieferant_id"]), list(daten["lieferant"]), list(daten[spalte]), farben, beschriftung,
         ),
         width="stretch", config=diagramme.EINSTELLUNGEN,
     )
+    oberflaeche.auswahl_hinweis(len(alle), "auffälligsten")
 
 
 links, rechts = st.columns(2, gap="large")
