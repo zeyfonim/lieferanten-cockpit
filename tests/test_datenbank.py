@@ -10,14 +10,21 @@ def test_demodaten_vollstaendig(conn):
     assert anzahl == {"lieferanten": 3, "artikel": 3, "angebote": 9, "bestellungen": 120}
 
 
-def test_bestellungen_sind_reproduzierbar_und_aus_2026():
-    assert demodaten.bestellungen() == demodaten.bestellungen()
-    assert all(b["bestelldatum"].startswith("2026-") for b in demodaten.bestellungen())
+def test_demodaten_lesen_veraendert_die_datei_nicht():
+    vorher = demodaten.DATEI.read_bytes()
+    demodaten.alle_tabellen()
+    assert demodaten.DATEI.read_bytes() == vorher
 
 
-def test_bestellungen_halten_mindestmenge_ein():
-    for b in demodaten.bestellungen():
-        assert b["menge"] >= demodaten.MINDESTMENGE[b["lieferant_id"]]
+def test_demodaten_werte_aus_excel():
+    daten = demodaten.alle_tabellen()
+    assert [z["ist_eu"] for z in daten["lieferanten"]] == [0, 1, 1]
+    assert [z["importfracht_je_stueck"] for z in daten["artikel"]] == [0.10, 0.35, 0.25]
+    assert daten["bestellungen"][0] == {
+        "bestell_id": "B001", "bestelldatum": "2026-01-16", "lieferant_id": "L1",
+        "artikel_id": "A1", "menge": 2000, "stueckpreis_eur": 1.78, "verzug_tage": 6,
+        "reklamation_stueck": 25,
+    }
 
 
 @pytest.mark.parametrize("befehl", [
@@ -36,7 +43,8 @@ def test_datenbank_lehnt_ungueltige_werte_ab(conn, befehl):
 
 
 def test_ersetzen_ist_eine_transaktion(conn):
-    kaputt = [dict(a, preis=-1) if a["angebot_id"] == "P9" else a for a in demodaten.angebote()]
+    angebote = demodaten.alle_tabellen()["angebote"]
+    kaputt = [dict(a, preis=-1) if a["angebot_id"] == "AN09" else a for a in angebote]
     kaputt[0] = dict(kaputt[0], preis=99.0)
     with pytest.raises(sqlite3.IntegrityError):
         datenbank.tabellen_ersetzen(conn, {"angebote": kaputt})
@@ -46,8 +54,9 @@ def test_ersetzen_ist_eine_transaktion(conn):
 
 
 def test_verwaiste_verweise_werden_zurueckgerollt(conn):
+    nur_einer = demodaten.alle_tabellen()["lieferanten"][:1]
     with pytest.raises(sqlite3.IntegrityError):
-        datenbank.tabellen_ersetzen(conn, {"lieferanten": demodaten.LIEFERANTEN[:1]})
+        datenbank.tabellen_ersetzen(conn, {"lieferanten": nur_einer})
     assert len(datenbank.abfrage(conn, "tabelle_lieferanten")) == 3
 
 

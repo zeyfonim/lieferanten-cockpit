@@ -71,7 +71,7 @@ def test_szenarien_import_nur_bis_menge_guenstiger():
     with datenbank.verbindung() as conn:
         conn.execute("UPDATE lieferanten SET importfracht_fix = 0, lieferung_abwicklung_fix = 0 "
                      "WHERE lieferant_id = 'L1'")
-        conn.execute("UPDATE angebote SET preis = 3 WHERE angebot_id = 'P1'")
+        conn.execute("UPDATE angebote SET preis = 3 WHERE angebot_id = 'AN01'")
         conn.commit()
     ergebnis = list(seite("szenarien").dataframe[0].value["Import ist"])
     # v = (3 / 1,15 + 0,10) * 1,04 = 2,8170; 120 / (2,8170 - 2,35) = 256,9

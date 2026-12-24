@@ -5,10 +5,20 @@ import pytest
 from src import datenbank, demodaten
 
 
+# Kontrollwerte zur Übungsdatei, vom Auftraggeber vorgegeben: nicht ändern.
+def test_kontrollwerte_bestellhistorie(conn):
+    volumen_sql = datenbank.abfrage(conn, "einkaufsvolumen_lieferant").set_index("lieferant_id")
+    verzug_sql = datenbank.abfrage(conn, "lieferverzug_lieferant").set_index("lieferant_id")
+    ids = ["L1", "L2", "L3"]
+    assert list(volumen_sql.loc[ids, "bestellungen"]) == [31, 49, 40]
+    assert [round(v, 2) for v in volumen_sql.loc[ids, "volumen_eur"]] == [296400.00, 98853.00, 31492.70]
+    assert [round(v, 2) for v in verzug_sql.loc[ids, "verzug_durchschnitt"]] == [5.77, 1.39, 0.35]
+
+
 def je_lieferant(funktion):
     ergebnis = {}
     for lieferant_id in ("L1", "L2", "L3"):
-        zeilen = [b for b in demodaten.bestellungen() if b["lieferant_id"] == lieferant_id]
+        zeilen = [b for b in demodaten.alle_tabellen()["bestellungen"] if b["lieferant_id"] == lieferant_id]
         ergebnis[lieferant_id] = pytest.approx(funktion(zeilen))
     return ergebnis
 
@@ -31,5 +41,5 @@ def test_auswertung_je_lieferant(conn, abfrage, spalte, funktion):
 
 def test_monatssumme_entspricht_gesamtvolumen(conn):
     monate = datenbank.abfrage(conn, "einkaufsvolumen_monat")
-    assert monate["volumen_eur"].sum() == pytest.approx(volumen(demodaten.bestellungen()))
+    assert monate["volumen_eur"].sum() == pytest.approx(volumen(demodaten.alle_tabellen()["bestellungen"]))
     assert monate["monat"].between("2026-01", "2026-12").all()

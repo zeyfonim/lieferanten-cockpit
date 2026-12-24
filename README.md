@@ -60,7 +60,8 @@ Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulat
 | `src/kalkulation.py` | alle Formeln als reine Funktionen |
 | `src/datenbank.py` | Verbindung, Abfragen, Transaktion |
 | `src/import_excel.py`, `src/export_excel.py` | Import mit Prüfung, Bericht mit Formeln |
-| `src/demodaten.py` | erfundene Daten, Historie mit festem Seed |
+| `Lieferantenvergleich_Uebung.xlsx` | Quelle der Demodaten (Blätter Lieferanten, Artikel, Angebote, Bestellungen) |
+| `src/demodaten.py` | liest diese Blätter und ordnet die Spalten der Datenbank zu |
 | `src/oberflaeche.py`, `src/diagramme.py`, `src/format_de.py` | gemeinsame Eingaben, Diagramme, deutsches Format |
 | `sql/schema.sql`, `sql/abfragen/` | Tabellen und Abfragen, eine Geschäftsfrage pro Datei |
 | `tests/` | Kontrollwerte, SQL, Import, Export, Seiten |

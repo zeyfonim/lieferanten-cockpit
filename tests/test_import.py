@@ -52,7 +52,7 @@ def test_vorlage_hin_und_zurueck(conn):
     ("F3", 0, "muss zwischen 1"),
     ("B3", "L9", "„L9“ gibt es nicht in lieferanten"),
     ("C3", "A9", "„A9“ gibt es nicht in artikel"),
-    ("A3", "P1", "Duplikat: angebot_id „P1“ steht schon in Zeile 2"),
+    ("A3", "AN01", "Duplikat: angebot_id „AN01“ steht schon in Zeile 2"),
     ("B3", "L1", "Duplikat: lieferant_id + artikel_id"),
 ])
 def test_fehler_mit_zeilennummer(conn, zelle, wert, teil):

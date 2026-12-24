@@ -4,9 +4,9 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 
 ## Daten
 
-- `Lieferantenvergleich_Uebung.xlsx` lag nicht im Ordner. Die Stammdaten kommen aus der Spezifikation, 120 Bestellungen für 2026 werden mit festem Seed erzeugt (`src/demodaten.py`).
+- Die Demodaten kommen aus `Lieferantenvergleich_Uebung.xlsx`, Blätter Lieferanten, Artikel, Angebote und Bestellungen. Die übrigen Blätter werden ignoriert, die Datei wird nur gelesen. Die Spaltennamen sind in `SPALTEN` in `src/demodaten.py` zugeordnet.
 - In der erfundenen Historie hat Shenzhen Connect mehr Verzug und Reklamationen. Das ist eine Annahme der Demodaten, keine Erkenntnis.
-- IDs sind Text (`L1`, `A1`, `P1`, `B001`). Skonto und Zollsatz sind Anteile (0,02 = 2 %).
+- IDs sind Text (`L1`, `A1`, `AN01`, `B001`). Skonto und Zollsatz sind Anteile (0,02 = 2 %).
 - Die Tabellen sind `STRICT`, damit SQLite Datentypen wirklich prüft.
 - `verzug_tage` ist mindestens 0. Zu frühe Lieferungen zählen als pünktlich.
 

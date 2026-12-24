@@ -66,7 +66,7 @@ st.plotly_chart(
 sql_anzeigen("einkaufsvolumen_monat")
 
 st.subheader("Durchschnittlicher Lieferverzug")
-balken(verzug, "verzug_durchschnitt", lambda w: f"{f.zahl(w, 1)} Tage")
+balken(verzug, "verzug_durchschnitt", lambda w: f"{f.zahl(w, 2)} Tage")
 sql_anzeigen("lieferverzug_lieferant")
 
 st.subheader("Reklamationsquote")
