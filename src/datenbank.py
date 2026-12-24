@@ -47,12 +47,22 @@ def verbindung(pfad: Path | str | None = None):
     try:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript((SQL_ORDNER / "schema.sql").read_text(encoding="utf-8"))
-        ist_leer = conn.execute("SELECT COUNT(*) FROM lieferanten").fetchone()[0] == 0
-        if ist_leer:
-            demodaten_laden(conn)
+        _beim_ersten_start_fuellen(conn)
         yield conn
     finally:
         conn.close()
+
+
+def _beim_ersten_start_fuellen(conn: sqlite3.Connection) -> None:
+    """Lädt die Demodaten nur einmal. Wer alles löscht, behält eine leere Datenbank.
+
+    user_version ist eine freie Zahl in jeder SQLite-Datei: 0 = noch nie benutzt.
+    """
+    if conn.execute("PRAGMA user_version").fetchone()[0] != 0:
+        return
+    if conn.execute("SELECT COUNT(*) FROM lieferanten").fetchone()[0] == 0:
+        demodaten_laden(conn)
+    conn.execute("PRAGMA user_version = 1")
 
 
 def sql_text(name: str) -> str:

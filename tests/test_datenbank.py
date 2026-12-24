@@ -71,3 +71,11 @@ def test_datei_bleibt_erhalten(tmp_path):
 def test_jede_abfrage_nennt_ihre_geschaeftsfrage():
     for datei in (datenbank.SQL_ORDNER / "abfragen").glob("*.sql"):
         assert datei.read_text(encoding="utf-8").startswith("-- Frage:"), datei.name
+
+
+def test_leere_datenbank_bleibt_leer(tmp_path):
+    pfad = tmp_path / "leer.db"
+    with datenbank.verbindung(pfad) as conn:
+        datenbank.tabellen_ersetzen(conn, {t: [] for t in datenbank.EINFUEGEN})
+    with datenbank.verbindung(pfad) as conn:
+        assert datenbank.abfrage(conn, "tabelle_lieferanten").empty

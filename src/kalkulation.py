@@ -15,6 +15,10 @@ BASIS_MENGE = 1000
 BASIS_KURS = 1.15
 BASIS_FRACHTFAKTOR = 1.0
 
+# Erlaubte Eingaben; Kipppunkte außerhalb davon sind ohne praktische Bedeutung
+KURS_GRENZEN = (0.1, 10.0)
+FRACHT_GRENZEN = (0.0, 5.0)
+
 STANDARD_GEWICHTE = {"preis": 0.50, "lieferzeit": 0.20, "qualitaet": 0.20, "risiko": 0.10}
 
 
@@ -75,10 +79,33 @@ class BreakEven:
 
 
 @dataclass(frozen=True)
+class Mengenbereich:
+    """Von `von` bis `bis` Stück ist `sieger` am günstigsten. bis=None: nach oben offen.
+
+    sieger ist leer, wenn niemand liefern kann, und enthält mehrere Angebote bei Gleichstand.
+    """
+    von: int
+    bis: int | None
+    sieger: tuple[Angebot, ...]
+
+
+@dataclass(frozen=True)
+class Kipppunkt:
+    """Erreicht die Größe diesen Wert, löst `neuer_sieger` den bisherigen Sieger ab."""
+    wert: float
+    neuer_sieger: Angebot
+
+
+@dataclass(frozen=True)
 class Nutzwert:
     kalkulation: Kalkulation
     punkte: dict[str, float]
     gesamt: float
+
+
+def gleich(a: float, b: float) -> bool:
+    """Unterschiede unter einem Milliardstel Euro sind nur Gleitkomma-Ungenauigkeit."""
+    return math.isclose(a, b, abs_tol=1e-9)
 
 
 # ---------------------------------------------------------- Bezugskalkulation
@@ -148,6 +175,12 @@ def rangfolge(kalkulationen: list[Kalkulation]) -> list[Kalkulation]:
     return sorted((k for k in kalkulationen if k.lieferbar), key=lambda k: k.einstandspreis)
 
 
+def guenstigste(kalkulationen: list[Kalkulation]) -> list[Kalkulation]:
+    """Alle lieferbaren Lieferanten mit dem niedrigsten Preis. Mehrere = Gleichstand."""
+    reihe = rangfolge(kalkulationen)
+    return [k for k in reihe if gleich(k.einstandspreis, reihe[0].einstandspreis)]
+
+
 def abstand_in_prozent(guenstiger: float, teurer: float) -> float:
     """Um welchen Anteil liegt der günstigere Preis unter dem teureren?"""
     return (teurer - guenstiger) / teurer
@@ -177,11 +210,8 @@ def break_even(
     fix_b, variabel_b = fixe_und_variable_kosten(vergleich, kurs, frachtfaktor)
 
     # Differenzen: positiv = `angebot` ist bei diesem Kostenteil teurer.
-    # Unterschiede unter einem Milliardstel Euro sind nur Gleitkomma-Ungenauigkeit.
-    mehr_fix = 0.0 if math.isclose(fix_a, fix_b, abs_tol=1e-9) else fix_a - fix_b
-    mehr_variabel = (
-        0.0 if math.isclose(variabel_a, variabel_b, abs_tol=1e-9) else variabel_a - variabel_b
-    )
+    mehr_fix = 0.0 if gleich(fix_a, fix_b) else fix_a - fix_b
+    mehr_variabel = 0.0 if gleich(variabel_a, variabel_b) else variabel_a - variabel_b
 
     if mehr_fix == 0 and mehr_variabel == 0:
         return BreakEven("gleich")
@@ -198,6 +228,114 @@ def break_even(
     # Im Schnittpunkt sind beide gleich teuer, günstiger ist nur die Menge davor.
     letzte_menge = schnittmenge - 1
     return BreakEven("bis_menge", letzte_menge) if letzte_menge >= 1 else BreakEven("nie")
+
+
+def mengenbereiche(
+    angebote: list[Angebot], kurs: float, frachtfaktor: float
+) -> list[Mengenbereich]:
+    """Welcher Lieferant ist bei welcher Menge am günstigsten? Beachtet die Mindestmengen.
+
+    Der Sieger kann nur an zwei Arten von Stellen wechseln: wo eine Mindestmenge
+    erreicht wird oder wo sich zwei Preislinien schneiden. Nur dort wird gerechnet.
+    """
+    kosten = [(a, *fixe_und_variable_kosten(a, kurs, frachtfaktor)) for a in angebote]
+    startmengen = {1} | {a.mindestmenge for a in angebote}
+    for i, a in enumerate(angebote):
+        for b in angebote[i + 1:]:
+            for ergebnis in (break_even(a, b, kurs, frachtfaktor), break_even(b, a, kurs, frachtfaktor)):
+                if ergebnis.menge is not None:
+                    startmengen |= {ergebnis.menge, ergebnis.menge + 1}
+
+    def sieger_bei(menge: int) -> tuple[Angebot, ...]:
+        preise = [(fix / menge + var, var, a) for a, fix, var in kosten if menge >= a.mindestmenge]
+        if not preise:
+            return ()
+        tiefster = min(preis for preis, _, _ in preise)
+        beste = [(var, a) for preis, var, a in preise if gleich(preis, tiefster)]
+        # Gleicher Preis genau im Schnittpunkt: Es zählt, wer ab hier günstiger bleibt.
+        tiefste_var = min(var for var, _ in beste)
+        return tuple(a for var, a in beste if gleich(var, tiefste_var))
+
+    bereiche: list[Mengenbereich] = []
+    for menge in sorted(startmengen):
+        sieger = sieger_bei(menge)
+        if bereiche and bereiche[-1].sieger == sieger:
+            continue
+        if bereiche:
+            bereiche[-1] = Mengenbereich(bereiche[-1].von, menge - 1, bereiche[-1].sieger)
+        bereiche.append(Mengenbereich(menge, None, sieger))
+    return bereiche
+
+
+# ----------------------------------------------------------------- Kipppunkte
+
+def _gerade(preis_bei) -> tuple[float, float]:
+    """Achsenabschnitt und Steigung einer Geraden aus zwei Punkten (x = 1 und x = 2)."""
+    steigung = preis_bei(2) - preis_bei(1)
+    return preis_bei(1) - steigung, steigung
+
+
+def _schnittstelle(gerade_a: tuple[float, float], gerade_b: tuple[float, float]) -> float | None:
+    """x-Wert, bei dem beide Geraden gleich hoch sind. None = parallel."""
+    if gleich(gerade_a[1], gerade_b[1]):
+        return None
+    return (gerade_b[0] - gerade_a[0]) / (gerade_a[1] - gerade_b[1])
+
+
+def gleichstand_kurs(a: Angebot, b: Angebot, menge: int, frachtfaktor: float) -> float | None:
+    """Bei welchem Kurs kosten beide gleich viel? Der Preis ist eine Gerade in x = 1 / Kurs."""
+    def gerade(angebot):
+        return _gerade(lambda x: kalkuliere(angebot, menge, 1 / x, frachtfaktor).einstandspreis)
+
+    x = _schnittstelle(gerade(a), gerade(b))
+    return 1 / x if x is not None and x > 0 else None
+
+
+def gleichstand_fracht(a: Angebot, b: Angebot, menge: int, kurs: float) -> float | None:
+    """Bei welchem Frachtfaktor kosten beide gleich viel?"""
+    def gerade(angebot):
+        return _gerade(lambda x: kalkuliere(angebot, menge, kurs, x).einstandspreis)
+
+    x = _schnittstelle(gerade(a), gerade(b))
+    return x if x is not None and x >= 0 else None
+
+
+def _naechste_kipppunkte(
+    angebote: list[Angebot], menge: int, kurs: float, frachtfaktor: float,
+    aktueller_wert: float, grenzen: tuple[float, float], gleichstand,
+) -> tuple[Kipppunkt | None, Kipppunkt | None]:
+    """Nächster Wechsel (darunter, darüber). gleichstand(a, b) liefert den Schnittwert."""
+    reihe = rangfolge([kalkuliere(a, menge, kurs, frachtfaktor) for a in angebote])
+    if not reihe:
+        return None, None
+    sieger = reihe[0].angebot
+    punkte = []
+    for k in reihe[1:]:
+        wert = gleichstand(sieger, k.angebot)
+        if wert is not None and grenzen[0] <= wert <= grenzen[1]:
+            punkte.append(Kipppunkt(wert, k.angebot))
+    darunter = [p for p in punkte if p.wert < aktueller_wert and not gleich(p.wert, aktueller_wert)]
+    darueber = [p for p in punkte if p.wert > aktueller_wert and not gleich(p.wert, aktueller_wert)]
+    return (
+        max(darunter, key=lambda p: p.wert, default=None),
+        min(darueber, key=lambda p: p.wert, default=None),
+    )
+
+
+def kipppunkte_kurs(angebote, menge, kurs, frachtfaktor):
+    """Bei welchem Kurs wechselt der günstigste Lieferant? Rückgabe: (darunter, darüber)."""
+    return _naechste_kipppunkte(
+        angebote, menge, kurs, frachtfaktor, kurs, KURS_GRENZEN,
+        lambda a, b: gleichstand_kurs(a, b, menge, frachtfaktor),
+    )
+
+
+def kipppunkte_fracht(angebote, menge, kurs, frachtfaktor):
+    """Bei welchem Frachtfaktor wechselt der günstigste Lieferant? Rückgabe: (darunter, darüber)."""
+    return _naechste_kipppunkte(
+        angebote, menge, kurs, frachtfaktor, frachtfaktor, FRACHT_GRENZEN,
+        lambda a, b: gleichstand_fracht(a, b, menge, kurs),
+    )
 
 
 # ------------------------------------------------------------ Nutzwertanalyse
