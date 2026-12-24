@@ -94,7 +94,7 @@ with feld_lager:
     ), (0, 100), "Der Lagerkostensatz", 0)
 with feld_bestellung:
     bestellkosten = oberflaeche.lesen(f.zahl_lesen, st.text_input(
-        "Interne Bestellkosten (€ je Bestellung)", key=oberflaeche.merken("bestellkosten", f.zahl(bestellmenge.STANDARD_BESTELLKOSTEN)),
+        "Bestellkosten intern (€)", key=oberflaeche.merken("bestellkosten", f.zahl(bestellmenge.STANDARD_BESTELLKOSTEN)),
         help=gestaltung.GLOSSAR["Interne Bestellkosten"],
     ), (0, 100_000), "Der Betrag", 0)
 

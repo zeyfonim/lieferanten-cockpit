@@ -1,7 +1,7 @@
 # Ideen (nicht umgesetzt)
 
-- Wechselkurs automatisch von der EZB laden
 - Basisszenario in der App speichern
-- Lagerkosten einrechnen
+- Lieferzeit und Risiko in der Sammelbestellung berücksichtigen
+- Optimale Bestellmenge für mehrere Artikel zusammen
 - Lieferzeitpunkte aus der Historie ableiten
 - Lieferverzug im risikobereinigten Preis berücksichtigen

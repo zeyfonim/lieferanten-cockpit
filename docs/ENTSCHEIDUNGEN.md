@@ -65,6 +65,18 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - **Sicherung:** Eine JSON-Datei statt der SQLite-Datei. Man kann sie lesen und vor dem Ersetzen vollständig prüfen. Eine fremde Datenbankdatei würde die App dagegen ungeprüft öffnen.
 - **Demo-Modus:** Die Datenbank hängt an der Sitzung, nicht an einem Cookie. Neuladen beginnt deshalb von vorn, dafür braucht es keine Einwilligung und keine Anmeldung.
 
+## Version 4
+
+- **Fixe Fracht verteilen:** Der Anteil jedes Artikels richtet sich nach seinem Warenwert nach Skonto. Das ist nötig, weil der Zoll je Artikel verschieden ist und auch auf die Fracht anfällt. Lieferung & Abwicklung ist nicht zollpflichtig und steht deshalb nur je Lieferant.
+- **Alle Verteilungen prüfen:** Gezählt werden nur Lieferanten, deren Mindestmenge erreicht ist. Über 200.000 Möglichkeiten gibt es kein Ergebnis, sondern die Bitte, die Liste zu kürzen. Bei gleichen Kosten gewinnt die Verteilung mit weniger Lieferanten.
+- **„Jeder Artikel einzeln“** heißt: eine eigene Bestellung je Artikel. Kommen zwei Artikel zufällig vom selben Lieferanten, fallen dessen Fixkosten trotzdem zweimal an.
+- **Excel zur Sammelbestellung:** Kurs und Frachtfaktor rechnen mit. Die Verteilung selbst und die Preisstufen wählt nur die App, das steht oben im Blatt.
+- **Optimale Bestellmenge:** Innerhalb einer Preisstufe hat die Kurve genau einen Tiefpunkt. Deshalb reichen die ganzen Zahlen neben dem Andler-Wert und die Grenzen der Stufen. Tests vergleichen das mit jeder einzelnen Menge.
+- **Bestellungen im Jahr** dürfen krumm sein, zum Beispiel 1,3. Es ist ein Durchschnitt über mehrere Jahre.
+- **Jahresbedarf** wird je Artikel gemerkt, Startwert 12.000 Stück. Lagerkostensatz und Bestellkosten gelten für alle Artikel.
+- **EZB-Kurs:** Abruf nur auf Klick, danach vier Stunden Zwischenspeicher für alle Besucher. Fehler werden nicht gespeichert, der nächste Klick versucht es neu. Das Datum verschwindet, sobald jemand einen anderen Kurs eintippt.
+- **Einführung:** Das Beispiel wird in den Daten gesucht, nicht fest in den Text geschrieben. Mit eigenen Daten erscheint so ein eigenes Beispiel oder eine allgemeine Erklärung. Die Knöpfe stellen 1.000 Stück, Kurs 1,15 und Frachtfaktor 1,0 ein, damit Text und Seite zusammenpassen.
+
 ## Betrieb
 
 - `start.command` merkt sich die installierte `requirements.txt` in `.venv` und installiert nur bei Änderungen neu.
