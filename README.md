@@ -1,6 +1,6 @@
 # Lieferanten-Cockpit
 
-**Online-Demo:** Link folgt.
+**Online-Demo:** [lieferantenvergleich.streamlit.app](https://lieferantenvergleich.streamlit.app/)
 
 Vergleicht Angebote nach dem, was ein Stück im Lager wirklich kostet: mit Fracht, Zoll, Skonto und Abwicklung.
 <br>Empfiehlt einen Lieferanten nach Preis, Risiko und Nutzwert und zeigt, ab wann die Empfehlung kippt.
