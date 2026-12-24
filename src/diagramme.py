@@ -166,14 +166,14 @@ def _wechselpunkte(fig: go.Figure, wechsel: list[kalk.Mengenbereich], preis) -> 
         )
 
 
-def _aktuelle_menge(fig: go.Figure, menge: int, von: int, bis: int) -> None:
+def _mengenlinie(fig: go.Figure, menge: int, von: int, bis: int, text: str) -> None:
     """Gestrichelte Linie mit Beschriftung, die am Rand nicht abgeschnitten wird."""
     fig.add_vline(x=menge, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
     lage = math.log(menge / von) / math.log(bis / von)  # 0 = linker Rand, 1 = rechter Rand
     fig.add_annotation(
         x=math.log10(menge), y=1, yref="paper", yanchor="bottom",
         xanchor="left" if lage < 0.15 else "right" if lage > 0.85 else "center",
-        text=f"aktuell: {f.zahl(menge)} Stück", showarrow=False, font_color=TEXT_LEISE,
+        text=text, showarrow=False, font_color=TEXT_LEISE,
     )
 
 
@@ -210,7 +210,7 @@ def preis_nach_menge(
     fig = go.Figure()
     _preislinien(fig, angebote, preis, von, bis, farben)
     _wechselpunkte(fig, wechsel, preis)
-    _aktuelle_menge(fig, menge, von, bis)
+    _mengenlinie(fig, menge, von, bis, f"aktuell: {f.zahl(menge)} Stück")
     _mengen_achse(fig, von, bis)
     fig.update_yaxes(range=_preisspanne(angebote, preis, menge, von, bis), tickformat=",.2f", ticksuffix=" €",
                      title="Einstandspreis je Stück")
@@ -232,11 +232,13 @@ def jahreskosten_nach_menge(
     von = max(1, min(max(p.kalkulation.angebot.mindestmenge, p.menge // 10) for p in plaene))
     bis = max(bedarf, von + 1)
     werte = [p.jahreskosten for p in plaene]
+    unten = min(werte)
     fig = go.Figure()
     for p in plaene:
         a = p.kalkulation.angebot
         mengen = _mengen_mit_stufen(a, max(a.mindestmenge, von), bedarf)
         kosten = [m and kosten_bei(a, m) for m in mengen]
+        unten = min(unten, *(k for k in kosten if k))  # rechts der Grenze kann es billiger werden
         fig.add_scatter(
             x=mengen, y=kosten, mode="lines", name=kurz(a.lieferant), legendgroup=a.lieferant_id,
             line=dict(color=farben[a.lieferant_id], width=2),
@@ -251,15 +253,11 @@ def jahreskosten_nach_menge(
             hovertemplate=f"{a.lieferant}<br>Optimal: {f.zahl(p.menge)} Stück, {f.euro(p.jahreskosten)} im Jahr<extra></extra>",
         )
     if grenze:
-        fig.add_vline(x=grenze, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
-        fig.add_annotation(
-            x=math.log10(grenze), y=1, yref="paper", yanchor="bottom", xanchor="right",
-            text=f"höchstens {f.zahl(grenze)} Stück", showarrow=False, font_color=TEXT_LEISE,
-        )
+        _mengenlinie(fig, grenze, von, bis, f"höchstens {f.zahl(grenze)} Stück")
     # Die Kurven steigen links steil an. Das soll den wichtigen Bereich nicht stauchen.
     hoehe = max(max(werte) - min(werte), 0.12 * min(werte))
     _mengen_achse(fig, von, bis)
-    fig.update_yaxes(range=[min(werte) - 0.15 * hoehe, max(werte) + 0.4 * hoehe], tickformat=",.0f", ticksuffix=" €",
+    fig.update_yaxes(range=[unten - 0.15 * hoehe, max(werte) + 0.4 * hoehe], tickformat=",.0f", ticksuffix=" €",
                      title="Kosten im Jahr")
     _stil(fig, 380, legende=True)
     if grenze:  # Platz für die Beschriftung zwischen Bild und Legende
