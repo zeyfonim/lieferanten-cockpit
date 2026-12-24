@@ -5,32 +5,38 @@ import sqlite3
 
 from src import datenbank
 from src import format_de as f
-from src.import_excel import TABELLEN, Rohtabelle, pruefen
+from src.import_excel import EINDEUTIG, TABELLEN, Rohtabelle, pruefen
 
 # Bezeichnungen für Formulare und Tabellen
 BEZEICHNUNG = {
-    "lieferant_id": "Lieferant", "artikel_id": "Artikel", "angebot_id": "Angebot-ID",
+    "lieferant_id": "Lieferant", "artikel_id": "Artikel", "angebot_id": "Angebot",
     "bestell_id": "Bestell-ID", "name": "Name", "land": "Land", "ist_eu": "In der EU",
     "skonto": "Skonto (%)", "importfracht_fix": "Importfracht fix (€)",
     "lieferung_abwicklung_fix": "Lieferung & Abwicklung (€)", "lieferzeit_tage": "Lieferzeit (Tage)",
     "punkte_lieferzeit": "Punkte Lieferzeit", "punkte_qualitaet": "Punkte Qualität",
     "punkte_risiko": "Punkte Risiko", "zollsatz": "Zollsatz (%)",
     "importfracht_je_stueck": "Importfracht je Stück (€)", "preis": "Preis", "waehrung": "Währung",
-    "mindestmenge": "Mindestmenge", "bestelldatum": "Datum", "menge": "Menge",
+    "mindestmenge": "Mindestmenge", "ab_menge": "Ab Menge (Stück)", "bestelldatum": "Datum", "menge": "Menge",
     "stueckpreis_eur": "Stückpreis (€)", "verzug_tage": "Verzug (Tage)",
     "reklamation_stueck": "Reklamiert (Stück)",
 }
 ID_BEZEICHNUNG = {"lieferanten": "Lieferanten-ID", "artikel": "Artikel-ID", "angebote": "Angebot-ID"}
 ANZAHLWORTE = {  # Einzahl und Mehrzahl für Löschhinweise
-    "angebote": ("Angebot", "Angebote"), "bestellungen": ("Bestellung", "Bestellungen"),
+    "angebote": ("Angebot", "Angebote"), "staffelpreise": ("Staffelpreis", "Staffelpreise"), "bestellungen": ("Bestellung", "Bestellungen"),
     "szenarien": ("gespeichertes Szenario", "gespeicherte Szenarien"),
 }
 PROZENT_SPALTEN = ("skonto", "zollsatz")
 KUERZEL = {"lieferanten": "L", "artikel": "A", "angebote": "AN"}
 
 
-def id_spalte(tabelle: str) -> str:
-    return next(iter(TABELLEN[tabelle]))
+def schluessel(tabelle: str) -> tuple[str, ...]:
+    """Spalten, die einen Datensatz eindeutig machen. Bei Staffelpreisen sind es zwei."""
+    return EINDEUTIG[tabelle][0]
+
+
+def kennung(tabelle: str, zeile: dict) -> str:
+    """Schlüssel als ein Text, zum Beispiel 'L1' oder 'AN02 ab 2000'."""
+    return " ab ".join(str(zeile[s]) for s in schluessel(tabelle))
 
 
 def naechste_id(tabelle: str, vorhandene: list[str]) -> str:
@@ -82,7 +88,9 @@ def _lesbar(meldung: str, tabelle: str) -> str:
     meldung = meldung.replace("muss zwischen 0 und 0,99 liegen (2 % = 0,02)", "muss zwischen 0 und 99 liegen")
     if meldung.startswith("Duplikat: lieferant_id + artikel_id"):
         return "Für diesen Lieferanten und Artikel gibt es schon ein Angebot. Bitte das vorhandene bearbeiten."
-    namen = BEZEICHNUNG | {id_spalte(tabelle): ID_BEZEICHNUNG[tabelle]}
+    if meldung.startswith("Duplikat: angebot_id + ab_menge"):
+        return "Für dieses Angebot gibt es schon einen Preis ab dieser Menge. Bitte den vorhandenen bearbeiten."
+    namen = BEZEICHNUNG | ({schluessel(tabelle)[0]: ID_BEZEICHNUNG[tabelle]} if tabelle in ID_BEZEICHNUNG else {})
     return re.sub(r"\b[a-z_]+\b", lambda treffer: namen.get(treffer[0], treffer[0]), meldung)
 
 
@@ -92,9 +100,8 @@ def speichern(conn: sqlite3.Connection, tabelle: str, werte: dict, neu: bool) ->
     Geprüft wird die ganze Tabelle mit dem neuen Datensatz als letzter Zeile. So gelten
     automatisch alle Importregeln, auch die für Duplikate und fehlende Verweise.
     """
-    schluessel = id_spalte(tabelle)
     vorhandene = datenbank.abfrage(conn, f"tabelle_{tabelle}").to_dict("records")
-    andere = [z for z in vorhandene if neu or z[schluessel] != werte[schluessel]]
+    andere = [z for z in vorhandene if neu or kennung(tabelle, z) != kennung(tabelle, werte)]
     roh = Rohtabelle(list(TABELLEN[tabelle]), [(None, zeile) for zeile in [*andere, werte]])
     daten, fehler = pruefen(conn, {tabelle: roh})
     if fehler:
@@ -110,7 +117,8 @@ def speichern(conn: sqlite3.Connection, tabelle: str, werte: dict, neu: bool) ->
 
 def abhaengige(conn: sqlite3.Connection, tabelle: str, id_wert: str) -> dict[str, int]:
     """Was würde mit gelöscht? Zum Beispiel {'angebote': 3, 'bestellungen': 31}."""
-    abfragen = {"lieferanten": "verwendung_lieferant", "artikel": "verwendung_artikel"}
+    abfragen = {"lieferanten": "verwendung_lieferant", "artikel": "verwendung_artikel",
+                "angebote": "verwendung_angebot"}
     if tabelle not in abfragen:
         return {}
     zeile = datenbank.abfrage(conn, abfragen[tabelle], {"id": id_wert}).iloc[0]

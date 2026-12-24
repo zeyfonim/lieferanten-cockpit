@@ -60,7 +60,7 @@ def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[st
                ("Nutzwert", 17), ("Lieferzeit", 18), ("Mindestmenge", 24)]
     stellen = f.stellen([k.einstandspreis for k in kalkulationen])
     zeilen = [
-        [k.angebot.lieferant, f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, stellen),
+        [k.angebot.lieferant, f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, stellen),
          f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2) if k.lieferbar else "–",
          f"{f.zahl(k.angebot.lieferzeit_tage)} Tage", f.zahl(k.angebot.mindestmenge) + ("" if k.lieferbar else " *")]
         for k in kalkulationen
@@ -72,6 +72,13 @@ def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[st
         for i, (text, (_, breite)) in enumerate(zip(zeile, spalten)):
             pdf.cell(breite, hoehe, pdf.passend(text, breite - 2), border="B", align="L" if i == 0 else "R")
         pdf.ln(hoehe)
+    staffeln = [
+        f"{k.angebot.lieferant} ab {f.zahl(stufe[0])} Stück" for k in kalkulationen
+        if (stufe := kalk.gueltige_staffel(k.angebot, k.menge))
+    ]
+    if staffeln:
+        pdf.abstand(1)
+        pdf.absatz(f"Staffelpreis erreicht: {', '.join(staffeln)}.", 8, farbe=LEISE)
     if any(not k.lieferbar for k in kalkulationen):
         pdf.abstand(1)
         pdf.absatz("* Die geplante Menge liegt unter der Mindestmenge, nicht lieferbar.", 8, farbe=LEISE)
@@ -132,8 +139,12 @@ def erstellen(
     gezeigt = alle[:MAX_LIEFERANTEN]
     punkte = {n.kalkulation.angebot.lieferant_id: n.gesamt for n in nutzwerte}
     datum = datum or date.today()
+    bereiche = [b for b in kalk.mengenbereiche([k.angebot for k in kalkulationen], kurs, frachtfaktor) if b.sieger]
     prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}
     annahmen = [
+        "Am günstigsten nach Bestellmenge: "
+        + ", ".join(f"{auswertung.spanne(b.von, b.bis)} Stück {auswertung.namen(b.sieger)}" for b in bereiche[:6])
+        + (" und weitere Wechsel." if len(bereiche) > 6 else "."),
         f"Wechselkurs 1 EUR = {f.kurs(kurs)} USD, Frachtfaktor {f.zahl(frachtfaktor, 1)}, "
         f"Zahlung mit Skonto, wo es angeboten wird.",
         "Einstandspreis ohne Umsatzsteuer, mit Fracht, Zoll und Abwicklung. Einfuhrumsatzsteuer nicht enthalten.",

@@ -76,6 +76,7 @@ GLOSSAR = {
     "Skonto": "Preisnachlass für schnelles Bezahlen, zum Beispiel 2 % bei Zahlung innerhalb von 10 Tagen.",
     "Zollwert": "Der Betrag, auf den der Zoll berechnet wird: Warenwert nach Skonto plus Importfracht.",
     "Mindestmenge": "Kleinste Stückzahl, die der Lieferant je Bestellung annimmt.",
+    "Staffelpreis": "Anderer Preis ab einer bestimmten Bestellmenge. Er gilt für die ganze Bestellung.",
     "Nutzwert": "Gesamtnote von 0 bis 10 aus Preis, Lieferzeit, Qualität und Risiko, gewichtet nach Wichtigkeit.",
     "Break-even": "Die Menge, ab der ein Lieferant mit hohen Fixkosten nicht mehr teurer ist als ein anderer.",
     "Kipppunkt": "Der Wechselkurs oder Frachtfaktor, bei dem ein anderer Lieferant der günstigste wird.",

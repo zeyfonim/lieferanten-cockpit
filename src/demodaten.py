@@ -1,6 +1,6 @@
 """Demodaten aus data/demodaten.xlsx: alle Lieferanten, Preise und Zollsätze sind erfunden.
 
-Gelesen werden nur die vier Blätter aus SPALTEN. Die Datei wird nie verändert.
+Gelesen werden nur die Blätter aus SPALTEN. Die Datei wird nie verändert.
 """
 
 from datetime import datetime
@@ -40,6 +40,11 @@ SPALTEN = {
         "Währung": "waehrung",
         "Mindestmenge": "mindestmenge",
     }),
+    "staffelpreise": ("Staffelpreise", {
+        "Angebot_ID": "angebot_id",
+        "Ab_Menge": "ab_menge",
+        "Preis": "preis",
+    }),
     "bestellungen": ("Bestellungen", {
         "Bestell_ID": "bestell_id",
         "Bestelldatum": "bestelldatum",
@@ -64,7 +69,7 @@ def _umwandeln(spalte: str, wert):
 
 
 def alle_tabellen() -> dict[str, list[dict]]:
-    """Liest die vier Blätter und benennt die Spalten für die Datenbank um."""
+    """Liest die Blätter und benennt die Spalten für die Datenbank um."""
     mappe = openpyxl.load_workbook(DATEI, data_only=True)
     tabellen = {}
     for tabelle, (blatt, spalten) in SPALTEN.items():

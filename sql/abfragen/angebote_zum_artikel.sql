@@ -14,7 +14,13 @@ SELECT
     l.lieferzeit_tage,
     l.punkte_lieferzeit,
     l.punkte_qualitaet,
-    l.punkte_risiko
+    l.punkte_risiko,
+    -- Alle Preisstufen in einer Zelle, zum Beispiel [[2000, 2.15]]
+    (
+        SELECT json_group_array(json_array(s.ab_menge, s.preis))
+        FROM staffelpreise AS s
+        WHERE s.angebot_id = a.angebot_id
+    ) AS staffeln
 FROM angebote AS a
 JOIN lieferanten AS l ON l.lieferant_id = a.lieferant_id
 JOIN artikel AS ar ON ar.artikel_id = a.artikel_id

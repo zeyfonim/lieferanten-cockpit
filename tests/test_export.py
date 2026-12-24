@@ -53,10 +53,16 @@ def test_formeln_rechnen_wie_die_app(conn, tmp_path):
     mappe.save(puffer)
     dateien["ungueltig"] = puffer.getvalue()
 
+    mappe["Parameter"]["B5"] = 2500  # über der Preisstufe von L2
+    mappe["Parameter"]["B25"] = 0.5
+    puffer = io.BytesIO()
+    mappe.save(puffer)
+    dateien["staffel"] = puffer.getvalue()
+
     ergebnis = neu_berechnen(tmp_path, dateien)
 
     szenarien = {f"kontrolle{i}": k[:4] for i, k in enumerate(KONTROLLWERTE)}
-    szenarien["geaendert"] = ("A1", 400, 1.15, 1)
+    szenarien |= {"geaendert": ("A1", 400, 1.15, 1), "staffel": ("A1", 2500, 1.15, 1)}
     for name, (artikel, menge, kurs, fracht) in szenarien.items():
         erwartet = [kalk.kalkuliere(a, menge, kurs, fracht) for a in angebote_laden(conn, artikel)]
         nutzwerte = kalk.nutzwertanalyse(erwartet, kalk.STANDARD_GEWICHTE)
@@ -72,6 +78,7 @@ def test_formeln_rechnen_wie_die_app(conn, tmp_path):
         assert zeile(blatt, 8) == [punkte.get(k.angebot.lieferant_id, "nicht lieferbar") for k in erwartet]
         assert blatt["B11"].value == kalk.bester_nutzwert(nutzwerte).kalkulation.angebot.lieferant
 
+    assert ergebnis["staffel"]["Kalkulation"]["C4"].value == 2.15
     assert ergebnis["geaendert"]["Kalkulation"]["B14"].value == "nein"
     assert ergebnis["ungueltig"]["Kalkulation"]["B17"].value == "keiner lieferbar"
     assert ergebnis["ungueltig"]["Nutzwertanalyse"]["B8"].value == "Gewichte prüfen"
@@ -79,7 +86,7 @@ def test_formeln_rechnen_wie_die_app(conn, tmp_path):
 
 def test_kalkulation_besteht_aus_formeln(conn):
     mappe = openpyxl.load_workbook(io.BytesIO(bericht(conn, "A1", 1000, 1.15, 1)))
-    assert mappe.sheetnames == ["Parameter", "Kalkulation", "Nutzwertanalyse"]
+    assert mappe.sheetnames == ["Parameter", "Staffelpreise", "Kalkulation", "Nutzwertanalyse"]
     for nummer in range(3, 16):
         assert str(mappe["Kalkulation"].cell(nummer, 2).value).startswith("=")
     for nummer in range(3, 9):

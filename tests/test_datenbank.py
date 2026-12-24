@@ -7,7 +7,7 @@ from src import datenbank, demodaten
 
 def test_demodaten_vollstaendig(conn):
     anzahl = {t: len(datenbank.abfrage(conn, f"tabelle_{t}")) for t in datenbank.EINFUEGEN}
-    assert anzahl == {"lieferanten": 3, "artikel": 3, "angebote": 9, "bestellungen": 120, "szenarien": 0}
+    assert anzahl == {"lieferanten": 3, "artikel": 3, "angebote": 9, "staffelpreise": 1, "bestellungen": 120, "szenarien": 0}
 
 
 def test_demodaten_lesen_veraendert_die_datei_nicht():

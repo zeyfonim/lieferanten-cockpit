@@ -10,7 +10,7 @@ from src.gestaltung import Spalte
 with datenbank.verbindung() as conn:
     werte = oberflaeche.eingaben("Übersicht")
     artikel = oberflaeche.artikelnamen(conn)
-    angebote = {i: oberflaeche.angebote_laden(conn, i) for i in artikel}
+    angebote = {i: datenbank.angebote_laden(conn, i) for i in artikel}
     farben = oberflaeche.lieferanten_farben(conn)
     bestellungen = datenbank.abfrage(conn, "tabelle_bestellungen")
     ohne_filter = datenbank.bestellfilter()

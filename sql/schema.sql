@@ -1,4 +1,4 @@
--- Stammdaten (lieferanten, artikel), Angebote, Bestellhistorie und gespeicherte Szenarien.
+-- Stammdaten (lieferanten, artikel), Angebote mit Staffelpreisen, Bestellhistorie und gespeicherte Szenarien.
 -- STRICT sorgt dafür, dass SQLite die Datentypen wirklich prüft.
 
 CREATE TABLE IF NOT EXISTS lieferanten (
@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS angebote (
     waehrung     TEXT NOT NULL CHECK (waehrung IN ('EUR', 'USD')),
     mindestmenge INTEGER NOT NULL CHECK (mindestmenge >= 1),
     UNIQUE (lieferant_id, artikel_id)
+) STRICT;
+
+-- Seit Version 3. Der Preis einer Stufe gilt für die ganze Bestellung, in der Währung des Angebots.
+CREATE TABLE IF NOT EXISTS staffelpreise (
+    angebot_id TEXT NOT NULL REFERENCES angebote (angebot_id),
+    ab_menge   INTEGER NOT NULL CHECK (ab_menge >= 2),
+    preis      REAL NOT NULL CHECK (preis > 0),
+    PRIMARY KEY (angebot_id, ab_menge)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS bestellungen (

@@ -8,8 +8,9 @@ from src.gestaltung import Spalte
 from src.import_excel import TABELLEN
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-TITEL = {"lieferanten": "Lieferanten", "artikel": "Artikel", "angebote": "Angebote", "bestellungen": "Bestellungen"}
-EINZAHL = {"lieferanten": "Lieferant", "artikel": "Artikel", "angebote": "Angebot"}
+TITEL = {"lieferanten": "Lieferanten", "artikel": "Artikel", "angebote": "Angebote",
+         "staffelpreise": "Staffelpreise", "bestellungen": "Bestellungen"}
+EINZAHL = {"lieferanten": "Lieferant", "artikel": "Artikel", "angebote": "Angebot", "staffelpreise": "Staffelpreis"}
 TABELLEN_ART = {name: spalte.art for spalten in TABELLEN.values() for name, spalte in spalten.items()}
 NEU = "__neu__"
 STARTWERTE = {"ist_eu": 1, "waehrung": "EUR", "skonto": 0, "zollsatz": 0, "importfracht_fix": 0,
@@ -18,6 +19,7 @@ HINWEISE = {
     "skonto": gestaltung.GLOSSAR["Skonto"] + " Ohne Skonto: 0.",
     "zollsatz": "Wird nur bei Lieferanten außerhalb der EU berechnet. Zum Beispiel 4 für 4 %.",
     "mindestmenge": gestaltung.GLOSSAR["Mindestmenge"],
+    "ab_menge": "Ab dieser Bestellmenge gilt der neue Preis, und zwar für die ganze Bestellung.",
     "importfracht_fix": "Fester Betrag je Bestellung. Zählt nur bei Lieferanten außerhalb der EU.",
     "importfracht_je_stueck": "Zählt nur bei Lieferanten außerhalb der EU.",
     "lieferung_abwicklung_fix": "Fester Betrag je Bestellung, zum Beispiel Lieferung und Papiere.",
@@ -45,9 +47,9 @@ def zelle(wert, name: str, namen: dict[str, dict[str, str]]) -> str:
 
 
 def tabelle_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]]) -> None:
-    schluessel = pflege.id_spalte(tabelle)
-    # Bei Lieferanten und Artikeln steht der Name vorn, die ID ist nur im Formular wichtig.
-    spalten = [s for s in TABELLEN[tabelle] if s != schluessel or tabelle == "bestellungen"]
+    # Bei Lieferanten, Artikeln und Angeboten stehen Namen vorn, die ID ist nur im Formular wichtig.
+    ohne_id = tabelle in ("lieferanten", "artikel", "angebote")
+    spalten = [s for s in TABELLEN[tabelle] if not ohne_id or s not in pflege.schluessel(tabelle)]
     # Die drei Punktzahlen teilen sich eine Spalte, sonst passt die Tabelle nicht in schmale Fenster.
     punkte = [s for s in spalten if s.startswith("punkte_")]
     einzeln = [s for s in spalten if s not in punkte]
@@ -70,8 +72,8 @@ def fertig(meldung: str) -> None:
 
 
 def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]], runde: int) -> None:
-    schluessel = pflege.id_spalte(tabelle)
-    je_id = {z[schluessel]: z for z in zeilen}
+    schluessel = pflege.schluessel(tabelle)
+    je_id = {pflege.kennung(tabelle, z): z for z in zeilen}
 
     def bezeichnung(id_wert: str) -> str:
         if id_wert == NEU:
@@ -79,24 +81,31 @@ def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, 
         z = je_id[id_wert]
         if tabelle == "angebote":
             return f"{namen['lieferant_id'][z['lieferant_id']]}, {namen['artikel_id'][z['artikel_id']]}"
+        if tabelle == "staffelpreise":
+            return f"{namen['angebot_id'][z['angebot_id']]}, ab {f.zahl(z['ab_menge'])} Stück"
         return z["name"]
 
     gestaltung.abschnitt("Anlegen und bearbeiten")
     auswahl = st.selectbox("Was möchten Sie tun?", [NEU, *je_id], format_func=bezeichnung,
                            key=f"auswahl_{tabelle}_{runde}")
     neu = auswahl == NEU
-    start = STARTWERTE | {schluessel: pflege.naechste_id(tabelle, list(je_id))} if neu else je_id[auswahl]
+    if neu:
+        start = STARTWERTE | ({schluessel[0]: pflege.naechste_id(tabelle, list(je_id))}
+                              if tabelle in pflege.KUERZEL else {})
+    else:
+        start = je_id[auswahl]
 
     with st.form(f"formular_{tabelle}_{auswahl}_{runde}"):
-        eingaben = {} if neu else {schluessel: auswahl}
-        felder = [s for s in TABELLEN[tabelle] if neu or s != schluessel]
+        eingaben = {} if neu else {s: pflege.eingabetext(s, start[s]) for s in schluessel}
+        felder = [s for s in TABELLEN[tabelle] if neu or s not in schluessel]
         spalten = st.columns(3)
         for i, name in enumerate(felder):
             platz, key = spalten[i % 3], f"feld_{tabelle}_{auswahl}_{name}_{runde}"
-            titel = pflege.ID_BEZEICHNUNG[tabelle] if name == schluessel else pflege.BEZEICHNUNG[name]
+            ist_id = tabelle in pflege.ID_BEZEICHNUNG and name in schluessel
+            titel = pflege.ID_BEZEICHNUNG[tabelle] if ist_id else pflege.BEZEICHNUNG[name]
             wert, hilfe = start.get(name), HINWEISE.get(name)
             optionen = {"ja_nein": {1: "ja", 0: "nein"}, "waehrung": {"EUR": "EUR", "USD": "USD"}}.get(
-                TABELLEN_ART[name], namen.get(name) if name != schluessel else None)
+                TABELLEN_ART[name], None if ist_id else namen.get(name))
             if optionen is not None:
                 eingaben[name] = platz.selectbox(
                     titel, list(optionen), format_func=optionen.get, key=key, help=hilfe,
@@ -126,7 +135,7 @@ def formular(conn, tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, 
             bestaetigt = st.checkbox("Ja, das alles endgültig löschen", key=f"loeschen_{tabelle}_{auswahl}_{runde}")
             if st.button("Löschen", disabled=not bestaetigt, key=f"knopf_{tabelle}_{auswahl}_{runde}"):
                 name = bezeichnung(auswahl)
-                datenbank.loeschen(conn, tabelle, auswahl)
+                datenbank.loeschen(conn, tabelle, auswahl if len(schluessel) == 1 else {s: start[s] for s in schluessel})
                 fertig(f"„{name}“ gelöscht.")
 
 
@@ -191,6 +200,10 @@ with datenbank.verbindung() as conn:
     )
     lieferanten = datenbank.abfrage(conn, "tabelle_lieferanten").set_index("lieferant_id")["name"].to_dict()
     namen = {"lieferant_id": lieferanten, "artikel_id": oberflaeche.artikelnamen(conn)}
+    namen["angebot_id"] = {
+        z["angebot_id"]: f"{lieferanten[z['lieferant_id']]}, {namen['artikel_id'][z['artikel_id']]}"
+        for z in datenbank.abfrage(conn, "tabelle_angebote").to_dict("records")
+    }
 
     if ansicht == "import":
         gestaltung.abschnitt("Daten importieren")
@@ -220,6 +233,8 @@ with datenbank.verbindung() as conn:
 
         if ansicht == "angebote" and not (lieferanten and namen["artikel_id"]):
             st.write("Für ein Angebot brauchen Sie zuerst einen Lieferanten und einen Artikel.")
+        elif ansicht == "staffelpreise" and not namen["angebot_id"]:
+            st.write("Für einen Staffelpreis brauchen Sie zuerst ein Angebot.")
         elif ansicht != "bestellungen":
             formular(conn, ansicht, zeilen, namen, runde)
-gestaltung.begriffe("Einstandspreis", "Skonto", "Mindestmenge", "Lieferverzug")
+gestaltung.begriffe("Einstandspreis", "Skonto", "Mindestmenge", "Staffelpreis", "Lieferverzug")

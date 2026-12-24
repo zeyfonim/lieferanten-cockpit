@@ -8,10 +8,12 @@ from pathlib import Path
 import pandas as pd
 
 from src import demodaten
+from src.kalkulation import Angebot
 
 PROJEKT = Path(__file__).resolve().parent.parent
 DB_PFAD = PROJEKT / "daten" / "cockpit.db"
 SQL_ORDNER = PROJEKT / "sql"
+SCHEMA_VERSION = 2
 
 # Reihenfolge ist wichtig: zuerst Stammdaten, danach Tabellen mit Fremdschlüsseln.
 EINFUEGEN = {
@@ -25,6 +27,8 @@ EINFUEGEN = {
     "angebote": """
         INSERT INTO angebote VALUES (
             :angebot_id, :lieferant_id, :artikel_id, :preis, :waehrung, :mindestmenge)""",
+    "staffelpreise": """
+        INSERT INTO staffelpreise VALUES (:angebot_id, :ab_menge, :preis)""",
     "bestellungen": """
         INSERT INTO bestellungen VALUES (
             :bestell_id, :bestelldatum, :lieferant_id, :artikel_id, :menge,
@@ -51,27 +55,37 @@ AENDERN = {
             lieferant_id = :lieferant_id, artikel_id = :artikel_id, preis = :preis,
             waehrung = :waehrung, mindestmenge = :mindestmenge
         WHERE angebot_id = :angebot_id""",
+    "staffelpreise": """
+        UPDATE staffelpreise SET preis = :preis
+        WHERE angebot_id = :angebot_id AND ab_menge = :ab_menge""",
 }
 # Abhängige Datensätze zuerst, sonst verbietet der Fremdschlüssel das Löschen.
 LOESCHEN = {
     "lieferanten": [
         "DELETE FROM bestellungen WHERE lieferant_id = :id",
+        "DELETE FROM staffelpreise WHERE angebot_id IN (SELECT angebot_id FROM angebote WHERE lieferant_id = :id)",
         "DELETE FROM angebote WHERE lieferant_id = :id",
         "DELETE FROM lieferanten WHERE lieferant_id = :id",
     ],
     "artikel": [
         "DELETE FROM bestellungen WHERE artikel_id = :id",
         "DELETE FROM szenarien WHERE artikel_id = :id",
+        "DELETE FROM staffelpreise WHERE angebot_id IN (SELECT angebot_id FROM angebote WHERE artikel_id = :id)",
         "DELETE FROM angebote WHERE artikel_id = :id",
         "DELETE FROM artikel WHERE artikel_id = :id",
     ],
-    "angebote": ["DELETE FROM angebote WHERE angebot_id = :id"],
+    "angebote": [
+        "DELETE FROM staffelpreise WHERE angebot_id = :id",
+        "DELETE FROM angebote WHERE angebot_id = :id",
+    ],
+    "staffelpreise": ["DELETE FROM staffelpreise WHERE angebot_id = :angebot_id AND ab_menge = :ab_menge"],
     "szenarien": ["DELETE FROM szenarien WHERE szenario_id = :id"],
 }
 LEEREN = {
     "lieferanten": "DELETE FROM lieferanten",
     "artikel": "DELETE FROM artikel",
     "angebote": "DELETE FROM angebote",
+    "staffelpreise": "DELETE FROM staffelpreise",
     "bestellungen": "DELETE FROM bestellungen",
     "szenarien": "DELETE FROM szenarien",
 }
@@ -87,22 +101,25 @@ def verbindung(pfad: Path | str | None = None):
     try:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.executescript((SQL_ORDNER / "schema.sql").read_text(encoding="utf-8"))
-        _beim_ersten_start_fuellen(conn)
+        _version_pruefen(conn)
         yield conn
     finally:
         conn.close()
 
 
-def _beim_ersten_start_fuellen(conn: sqlite3.Connection) -> None:
-    """Lädt die Demodaten nur einmal. Wer alles löscht, behält eine leere Datenbank.
+def _version_pruefen(conn: sqlite3.Connection) -> None:
+    """Füllt eine neue Datenbank mit Demodaten und hebt eine alte auf den heutigen Stand.
 
-    user_version ist eine freie Zahl in jeder SQLite-Datei: 0 = noch nie benutzt.
+    user_version ist eine freie Zahl in jeder SQLite-Datei:
+    0 = noch nie benutzt, 1 = Version 2 der App, 2 = mit Staffelpreisen.
+    Neue Tabellen hat schema.sql schon leer angelegt, vorhandene Daten bleiben, wie sie sind.
+    Die Demodaten kommen nur einmal: Wer alles löscht, behält eine leere Datenbank.
     """
-    if conn.execute("PRAGMA user_version").fetchone()[0] != 0:
-        return
-    if conn.execute("SELECT COUNT(*) FROM lieferanten").fetchone()[0] == 0:
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version == 0 and conn.execute("SELECT COUNT(*) FROM lieferanten").fetchone()[0] == 0:
         demodaten_laden(conn)
-    conn.execute("PRAGMA user_version = 1")
+    if version < SCHEMA_VERSION:
+        conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def sql_text(name: str) -> str:
@@ -113,6 +130,15 @@ def sql_text(name: str) -> str:
 def abfrage(conn: sqlite3.Connection, name: str, parameter: dict | None = None) -> pd.DataFrame:
     """Führt eine Abfrage aus; Werte kommen nur über Parameter hinein."""
     return pd.read_sql_query(sql_text(name), conn, params=parameter or {})
+
+
+def angebote_laden(conn: sqlite3.Connection, artikel_id: str) -> list[Angebot]:
+    """Alle Angebote zu einem Artikel, mit Konditionen und Staffelpreisen."""
+    zeilen = abfrage(conn, "angebote_zum_artikel", {"artikel_id": artikel_id}).to_dict("records")
+    return [
+        Angebot(**zeile | {"staffeln": tuple(sorted(map(tuple, json.loads(zeile["staffeln"]))))})
+        for zeile in zeilen
+    ]
 
 
 def bestellfilter(
@@ -140,10 +166,13 @@ def aendern(conn: sqlite3.Connection, tabelle: str, zeile: dict) -> bool:
 
 
 def loeschen(conn: sqlite3.Connection, tabelle: str, id_wert) -> None:
-    """Löscht einen Datensatz samt abhängigen Datensätzen in einer Transaktion."""
+    """Löscht einen Datensatz samt abhängigen Datensätzen in einer Transaktion.
+
+    id_wert ist die ID oder bei zusammengesetzten Schlüsseln ein dict mit allen Teilen.
+    """
     with conn:
         for befehl in LOESCHEN[tabelle]:
-            conn.execute(befehl, {"id": id_wert})
+            conn.execute(befehl, id_wert if isinstance(id_wert, dict) else {"id": id_wert})
 
 
 def farbnummern(conn: sqlite3.Connection) -> dict[str, int]:

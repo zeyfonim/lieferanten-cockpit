@@ -95,6 +95,8 @@ def kostenaufbau(kalkulationen: list[kalk.Kalkulation]) -> go.Figure:
 
 def _mengen_punkte(von: float, bis: float, anzahl: int = 160) -> list[int]:
     """Gleichmäßig verteilte Mengen auf der logarithmischen Achse."""
+    if von >= bis:
+        return [von]
     schritt = (math.log(bis) - math.log(von)) / (anzahl - 1)
     return sorted({round(math.exp(math.log(von) + i * schritt)) for i in range(anzahl)})
 
@@ -122,12 +124,17 @@ def preis_nach_menge(
         for start, ende, strich in [(von, grenze, "dot"), (grenze, bis, "solid")]:
             if start >= ende:
                 continue
-            mengen = _mengen_punkte(start, ende)
+            # An einer Preisstufe springt der Preis: None unterbricht dort die Linie.
+            stufen = [ab for ab, _ in a.staffeln if start < ab <= ende]
+            mengen = []
+            for links, rechts in zip([start, *stufen], [*(ab - 1 for ab in stufen), ende]):
+                mengen += _mengen_punkte(links, rechts) + [None]
+            mengen.pop()
             fig.add_scatter(
-                x=mengen, y=[preis(a, m) for m in mengen], mode="lines", name=kurz(a.lieferant),
+                x=mengen, y=[m and preis(a, m) for m in mengen], mode="lines", name=kurz(a.lieferant),
                 legendgroup=a.lieferant_id, showlegend=strich == "solid" or grenze >= bis,
                 line=dict(color=farben[a.lieferant_id], width=2, dash=strich),
-                customdata=[[f.zahl(m), f.euro(preis(a, m))] for m in mengen],
+                customdata=[[f.zahl(m), f.euro(preis(a, m))] if m else None for m in mengen],
                 hovertemplate=f"{a.lieferant}<br>%{{customdata[0]}} Stück: %{{customdata[1]}}"
                               + (" (unter Mindestmenge)" if strich == "dot" else "")
                               + "<extra></extra>",
@@ -144,7 +151,10 @@ def preis_nach_menge(
         # Unter dem günstigsten Preis verläuft keine Linie, dort stört die Beschriftung nicht.
         # Liegen zwei Punkte eng beieinander, rückt die zweite Beschriftung eine Zeile tiefer.
         tiefer = i > 0 and bereich.von / wechsel[i - 1].von < 1.6 and not tiefer
+        # Folgt gleich der nächste Punkt, steht die Beschriftung links davon, um keine Linie zu verdecken.
+        eng = i + 1 < len(wechsel) and wechsel[i + 1].von / bereich.von < 1.6
         fig.add_annotation(
+            xanchor="right" if eng else "center", xshift=8 if eng else 0,
             x=math.log10(bereich.von), y=hoehe, yshift=-32 if tiefer else -16, showarrow=False,
             text=f"ab {f.zahl(bereich.von)}", bgcolor="rgba(255,255,255,0.8)", borderpad=1,
         )
@@ -157,7 +167,7 @@ def preis_nach_menge(
     )
 
     # Sehr kleine Mengen haben extrem hohe Preise; sie sollen das Bild nicht stauchen.
-    unten = min(preis(a, bis) for a in angebote)
+    unten = min(preis(a, m) for a in angebote for m in [bis, *(ab for ab, _ in a.staffeln if von <= ab <= bis)])
     oben = max(preis(a, min(max(a.mindestmenge, von), bis)) for a in angebote)
     oben = max([oben] + [preis(a, menge) for a in angebote if menge >= a.mindestmenge])
     rand = (oben - unten) * 0.08 or unten * 0.05

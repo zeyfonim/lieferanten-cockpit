@@ -42,6 +42,8 @@ class Angebot:
     punkte_lieferzeit: float
     punkte_qualitaet: float
     punkte_risiko: float
+    # Staffelpreise als (ab_menge, preis), aufsteigend. Der Preis gilt für die ganze Bestellung.
+    staffeln: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -73,9 +75,11 @@ class BreakEven:
     ab_menge:  ab dieser Menge nicht teurer        bis_menge: bis zu dieser Menge günstiger
     immer:     bei jeder Menge günstiger           nie:       bei keiner Menge günstiger
     gleich:    bei jeder Menge gleich teuer
+    bereiche:  nur in den Mengen aus `bereiche` günstiger, möglich durch Staffelpreise
     """
     status: str
     menge: int | None = None
+    bereiche: tuple[tuple[int, int | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -97,6 +101,17 @@ class Kipppunkt:
 
 
 @dataclass(frozen=True)
+class Mehrmenge:
+    """Eine größere Bestellung, die insgesamt weniger kostet als die geplante."""
+    groesser: Kalkulation
+    geplant: Kalkulation
+
+    @property
+    def ersparnis(self) -> float:
+        return self.geplant.gesamtkosten - self.groesser.gesamtkosten
+
+
+@dataclass(frozen=True)
 class Nutzwert:
     kalkulation: Kalkulation
     punkte: dict[str, float]
@@ -110,11 +125,23 @@ def gleich(a: float, b: float) -> bool:
 
 # ---------------------------------------------------------- Bezugskalkulation
 
-def preis_in_euro(angebot: Angebot, kurs: float) -> float:
+def gueltige_staffel(angebot: Angebot, menge: int) -> tuple[int, float] | None:
+    """Die höchste erreichte Stufe (ab_menge, preis). None = es gilt der Grundpreis."""
+    return max((stufe for stufe in angebot.staffeln if stufe[0] <= menge), default=None)
+
+
+def angebotspreis(angebot: Angebot, menge: int) -> float:
+    """Preis je Stück in der Währung des Angebots. Die erreichte Stufe gilt für die ganze Bestellung."""
+    stufe = gueltige_staffel(angebot, menge)
+    return stufe[1] if stufe else angebot.preis
+
+
+def preis_in_euro(angebot: Angebot, menge: int, kurs: float) -> float:
     """kurs bedeutet: 1 EUR = kurs USD."""
     if kurs <= 0:
         raise ValueError("Der Wechselkurs muss größer als 0 sein.")
-    return angebot.preis / kurs if angebot.waehrung == "USD" else angebot.preis
+    preis = angebotspreis(angebot, menge)
+    return preis / kurs if angebot.waehrung == "USD" else preis
 
 
 def kalkuliere(angebot: Angebot, menge: int, kurs: float, frachtfaktor: float) -> Kalkulation:
@@ -124,7 +151,7 @@ def kalkuliere(angebot: Angebot, menge: int, kurs: float, frachtfaktor: float) -
     if frachtfaktor < 0:
         raise ValueError("Der Frachtfaktor darf nicht negativ sein.")
 
-    preis_eur = preis_in_euro(angebot, kurs)
+    preis_eur = preis_in_euro(angebot, menge, kurs)
     warenwert = preis_eur * menge
     skonto_abzug = warenwert * angebot.skonto
 
@@ -186,13 +213,38 @@ def abstand_in_prozent(guenstiger: float, teurer: float) -> float:
     return (teurer - guenstiger) / teurer
 
 
+def mehr_bestellen(
+    angebote: list[Angebot], menge: int, kurs: float, frachtfaktor: float
+) -> Mehrmenge | None:
+    """Kostet eine größere Bestellung insgesamt weniger als die günstigste bei der geplanten Menge?
+
+    Das kann nur an einer Preisstufe oder an einer Mindestmenge passieren, sonst kostet mehr Ware mehr.
+    """
+    reihe = rangfolge([kalkuliere(a, menge, kurs, frachtfaktor) for a in angebote])
+    if not reihe:
+        return None
+    groessere = [
+        kalkuliere(a, stufe, kurs, frachtfaktor)
+        for a in angebote
+        for stufe in {a.mindestmenge, *(ab_menge for ab_menge, _ in a.staffeln)}
+        if stufe > menge and stufe >= a.mindestmenge
+    ]
+    beste = min(groessere, key=lambda k: (k.gesamtkosten, k.menge), default=None)
+    if beste is None or beste.gesamtkosten > reihe[0].gesamtkosten - 0.005:  # weniger als ein Cent zählt nicht
+        return None
+    return Mehrmenge(beste, reihe[0])
+
+
 # ----------------------------------------------------------------- Break-even
 
 def fixe_und_variable_kosten(
-    angebot: Angebot, kurs: float, frachtfaktor: float
+    angebot: Angebot, menge: int, kurs: float, frachtfaktor: float
 ) -> tuple[float, float]:
-    """Zerlegt die Kosten in F und v, sodass gilt: Einstandspreis = v + F / Menge."""
-    ware = preis_in_euro(angebot, kurs) * (1 - angebot.skonto)
+    """Zerlegt die Kosten in F und v, sodass gilt: Einstandspreis = v + F / Menge.
+
+    menge bestimmt nur die Preisstufe. Innerhalb einer Stufe sind F und v fest.
+    """
+    ware = preis_in_euro(angebot, menge, kurs) * (1 - angebot.skonto)
     if angebot.ist_eu:
         return angebot.lieferung_abwicklung_fix, ware
 
@@ -202,16 +254,10 @@ def fixe_und_variable_kosten(
     return fix, variabel
 
 
-def break_even(
-    angebot: Angebot, vergleich: Angebot, kurs: float, frachtfaktor: float
-) -> BreakEven:
-    """Bei welchen Mengen ist `angebot` günstiger als `vergleich`?"""
-    fix_a, variabel_a = fixe_und_variable_kosten(angebot, kurs, frachtfaktor)
-    fix_b, variabel_b = fixe_und_variable_kosten(vergleich, kurs, frachtfaktor)
-
-    # Differenzen: positiv = `angebot` ist bei diesem Kostenteil teurer.
-    mehr_fix = 0.0 if gleich(fix_a, fix_b) else fix_a - fix_b
-    mehr_variabel = 0.0 if gleich(variabel_a, variabel_b) else variabel_a - variabel_b
+def _linien_vergleichen(linie_a: tuple[float, float], linie_b: tuple[float, float]) -> BreakEven:
+    """Break-even zweier Preislinien (F, v) ohne Preisstufen."""
+    # Differenzen: positiv = a ist bei diesem Kostenteil teurer.
+    mehr_fix, mehr_variabel = (0.0 if gleich(a, b) else a - b for a, b in zip(linie_a, linie_b))
 
     if mehr_fix == 0 and mehr_variabel == 0:
         return BreakEven("gleich")
@@ -224,30 +270,79 @@ def break_even(
     # Winziger Abzug: 1000,0000000001 durch Gleitkomma-Ungenauigkeit soll 1000 bleiben.
     schnittmenge = math.ceil(-mehr_fix / mehr_variabel - 1e-9)
     if mehr_fix > 0:
-        return BreakEven("ab_menge", schnittmenge)
+        return BreakEven("ab_menge", max(schnittmenge, 1))
     # Im Schnittpunkt sind beide gleich teuer, günstiger ist nur die Menge davor.
     letzte_menge = schnittmenge - 1
     return BreakEven("bis_menge", letzte_menge) if letzte_menge >= 1 else BreakEven("nie")
 
 
+def _abschnitte(a: Angebot, b: Angebot, kurs: float, frachtfaktor: float):
+    """Zwischen zwei Preisstufen sind beide Preislinien glatt. Liefert (von, bis, Ergebnis) je Abschnitt."""
+    grenzen = sorted({1} | {ab_menge for angebot in (a, b) for ab_menge, _ in angebot.staffeln})
+    for von, naechste in zip(grenzen, [*grenzen[1:], None]):
+        linien = (fixe_und_variable_kosten(angebot, von, kurs, frachtfaktor) for angebot in (a, b))
+        yield von, naechste - 1 if naechste else None, _linien_vergleichen(*linien)
+
+
+def break_even(
+    angebot: Angebot, vergleich: Angebot, kurs: float, frachtfaktor: float
+) -> BreakEven:
+    """Bei welchen Mengen ist `angebot` günstiger als `vergleich`? Mit Staffelpreisen auch mehrfach."""
+    abschnitte = list(_abschnitte(angebot, vergleich, kurs, frachtfaktor))
+    if len(abschnitte) == 1:
+        return abschnitte[0][2]
+    if all(ergebnis.status == "gleich" for _, _, ergebnis in abschnitte):
+        return BreakEven("gleich")
+
+    bereiche: list[tuple[int, int | None]] = []
+    for von, bis, ergebnis in abschnitte:
+        if ergebnis.status in ("nie", "gleich"):
+            continue
+        if ergebnis.status == "ab_menge":
+            von = max(von, ergebnis.menge)
+        if ergebnis.status == "bis_menge":
+            bis = min(bis or ergebnis.menge, ergebnis.menge)
+        if bis is not None and von > bis:
+            continue
+        if bereiche and bereiche[-1][1] == von - 1:  # schließt direkt an, also ein Bereich
+            von = bereiche.pop()[0]
+        bereiche.append((von, bis))
+
+    if not bereiche:
+        return BreakEven("nie")
+    if len(bereiche) == 1:
+        von, bis = bereiche[0]
+        if bis is None:
+            return BreakEven("ab_menge", von) if von > 1 else BreakEven("immer")
+        if von == 1:
+            return BreakEven("bis_menge", bis)
+    return BreakEven("bereiche", bereiche=tuple(bereiche))
+
+
 def mengenbereiche(
     angebote: list[Angebot], kurs: float, frachtfaktor: float
 ) -> list[Mengenbereich]:
-    """Welcher Lieferant ist bei welcher Menge am günstigsten? Beachtet die Mindestmengen.
+    """Welcher Lieferant ist bei welcher Menge am günstigsten? Beachtet Mindestmengen und Staffelpreise.
 
-    Der Sieger kann nur an zwei Arten von Stellen wechseln: wo eine Mindestmenge
-    erreicht wird oder wo sich zwei Preislinien schneiden. Nur dort wird gerechnet.
+    Der Sieger kann nur an drei Arten von Stellen wechseln: an einer Mindestmenge, an einer
+    Preisstufe oder wo sich zwei Preislinien schneiden. Nur dort wird gerechnet.
     """
-    kosten = [(a, *fixe_und_variable_kosten(a, kurs, frachtfaktor)) for a in angebote]
     startmengen = {1} | {a.mindestmenge for a in angebote}
+    startmengen |= {ab_menge for a in angebote for ab_menge, _ in a.staffeln}
     for i, a in enumerate(angebote):
         for b in angebote[i + 1:]:
-            for ergebnis in (break_even(a, b, kurs, frachtfaktor), break_even(b, a, kurs, frachtfaktor)):
+            for von, bis, ergebnis in _abschnitte(a, b, kurs, frachtfaktor):
                 if ergebnis.menge is not None:
-                    startmengen |= {ergebnis.menge, ergebnis.menge + 1}
+                    # Genau im Schnittpunkt sind beide gleich teuer, deshalb auch die Mengen daneben.
+                    startmengen |= {m for m in range(ergebnis.menge, ergebnis.menge + 3)
+                                    if von <= m <= (bis or m)}
 
     def sieger_bei(menge: int) -> tuple[Angebot, ...]:
-        preise = [(fix / menge + var, var, a) for a, fix, var in kosten if menge >= a.mindestmenge]
+        preise = []
+        for a in angebote:
+            if menge >= a.mindestmenge:
+                fix, var = fixe_und_variable_kosten(a, menge, kurs, frachtfaktor)
+                preise.append((fix / menge + var, var, a))
         if not preise:
             return ()
         tiefster = min(preis for preis, _, _ in preise)

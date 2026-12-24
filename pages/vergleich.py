@@ -5,7 +5,7 @@ import streamlit as st
 from src import auswertung, datenbank, diagramme, entscheidungsvorlage, export_excel, gestaltung, oberflaeche
 from src import format_de as f
 from src import kalkulation as kalk
-from src.gestaltung import Spalte
+from src.gestaltung import Spalte, Zelle
 
 with datenbank.verbindung() as conn:
     szenario = oberflaeche.szenario_waehlen(conn, "Lieferantenvergleich")
@@ -24,6 +24,7 @@ reihe = kalk.rangfolge(kalkulationen)
 if reihe:
     gestaltung.antwort(
         auswertung.empfehlung(kalkulationen),
+        auswertung.mehr_bestellen_text(szenario.angebote, szenario.menge, szenario.kurs, szenario.frachtfaktor),
         *auswertung.mindestmenge_hinweise(kalkulationen),
         auswertung.nutzwert_hinweis(kalkulationen, nutzwerte),
     )
@@ -37,6 +38,17 @@ punkte = {n.kalkulation.angebot.lieferant_id: f.zahl(n.gesamt, 2) for n in nutzw
 # Lieferbare zuerst, vom günstigsten zum teuersten, danach die nicht lieferbaren
 sortiert = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
 stellen = f.stellen([k.einstandspreis for k in sortiert])
+
+
+def angebotspreis(k: kalk.Kalkulation) -> str | Zelle:
+    text = f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}"
+    stufe = kalk.gueltige_staffel(k.angebot, k.menge)
+    if stufe is None:
+        return text
+    return Zelle(text, f"Staffelpreis ab {f.zahl(stufe[0])} Stück. Grundpreis: "
+                       f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}")
+
+
 gestaltung.tabelle(
     [
         Spalte("Lieferant"), Spalte("Angebot", True), Spalte("Einstandspreis", True, "Einstandspreis"),
@@ -46,7 +58,7 @@ gestaltung.tabelle(
     [
         [
             k.angebot.lieferant + ("" if k.lieferbar else " (nicht lieferbar)"),
-            f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}",
+            angebotspreis(k),
             f.euro(k.einstandspreis, stellen), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
             f.zahl(k.angebot.lieferzeit_tage), f.zahl(k.angebot.mindestmenge),
         ]
@@ -55,6 +67,9 @@ gestaltung.tabelle(
     farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert],
     wichtig=0 if reihe else None,
 )
+
+if oberflaeche.staffel_text(szenario.angebote):
+    st.caption(oberflaeche.staffel_text(szenario.angebote))
 
 # ------------------------------------------------------------------- Export
 if reihe and nutzwerte:
@@ -97,7 +112,7 @@ if importe:
 
 with st.expander("Rechenweg Schritt für Schritt"):
     schritte = [
-        ("1. Preis in EUR", "Preis / Kurs (nur bei USD)", "preis_eur", 4),
+        ("1. Preis in EUR", "Angebotspreis oder Staffelpreis / Kurs (nur bei USD)", "preis_eur", 4),
         ("2. Warenwert", "Preis in EUR × Menge", "warenwert", 2),
         ("3. Skonto-Abzug", "Warenwert × Skonto", "skonto_abzug", 2),
         ("4. Importfracht", "(fix + je Stück × Menge) × Frachtfaktor, nur außerhalb der EU", "importfracht", 2),
@@ -118,4 +133,4 @@ with st.expander("Rechenweg Schritt für Schritt"):
     )
     st.caption("Gerechnet wird ohne Rundung, gerundet wird nur die Anzeige.")
 
-gestaltung.begriffe("Einstandspreis", "Skonto", "Zollwert", "Mindestmenge", "Nutzwert", "Einfuhrumsatzsteuer")
+gestaltung.begriffe("Einstandspreis", "Skonto", "Zollwert", "Mindestmenge", "Staffelpreis", "Nutzwert", "Einfuhrumsatzsteuer")

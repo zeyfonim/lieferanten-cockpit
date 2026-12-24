@@ -56,7 +56,7 @@ def test_vorlage_hin_und_zurueck(conn):
     ("B3", "L1", "Duplikat: lieferant_id + artikel_id"),
 ])
 def test_fehler_mit_zeilennummer(conn, zelle, wert, teil):
-    fehler = fehler_nach(conn, setze("angebote", zelle, wert))
+    fehler = [x for x in fehler_nach(conn, setze("angebote", zelle, wert)) if x[0] == "angebote"]
     assert len(fehler) == 1
     assert fehler[0][:2] == ("angebote", 3)
     assert teil in fehler[0][2]
@@ -103,6 +103,23 @@ def test_noch_verwendeter_lieferant_darf_nicht_verschwinden(conn):
     fehler = fehler_nach(conn, aendern)
     assert len(fehler) == 2
     assert all(x[1] is None and "„L1“ fehlt" in x[2] for x in fehler)
+
+
+def test_staffelpreise(conn):
+    def pruefen(zeilen):
+        return imp.pruefen(conn, imp.lese_csv(("angebot_id;ab_menge;preis\n" + zeilen).encode(), "staffelpreise"))
+
+    assert pruefen("AN04;5000;2,05\n")[0] == {"staffelpreise": [{"angebot_id": "AN04", "ab_menge": 5000, "preis": 2.05}]}
+    for zeilen, meldung in [("AN04;1;2\n", "muss zwischen 2"), ("AN99;50;2\n", "„AN99“ gibt es nicht in angebote"),
+                            ("AN04;50;2\nAN04;50;3\n", "Duplikat: angebot_id + ab_menge „AN04 + 50“")]:
+        assert meldung in pruefen(zeilen)[1][-1].meldung
+
+
+def test_stufen_entfallen_mit_ihrem_angebot(conn):
+    daten, fehler = imp.pruefen(conn, imp.lese_csv((CSV_KOPF + "P1;L1;A1;2;EUR;1\n").encode(), "angebote"))
+    assert fehler == [] and daten["staffelpreise"] == []
+    datenbank.tabellen_ersetzen(conn, daten)
+    assert datenbank.abfrage(conn, "tabelle_staffelpreise").empty
 
 
 def test_leere_tabelle(conn):

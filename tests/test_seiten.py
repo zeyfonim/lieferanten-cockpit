@@ -142,8 +142,9 @@ def test_ein_lieferant():
 @pytest.mark.parametrize("name", ["vergleich", "szenarien", "nutzwertanalyse"])
 def test_artikel_ohne_angebote(name):
     with datenbank.verbindung() as conn:
-        conn.execute("DELETE FROM angebote WHERE artikel_id = 'A1'")
-        conn.commit()
+        datenbank.loeschen(conn, "angebote", "AN01")
+        datenbank.loeschen(conn, "angebote", "AN04")
+        datenbank.loeschen(conn, "angebote", "AN07")
     assert "liegt kein Angebot vor" in texte(seite(name))
 
 
@@ -176,7 +177,10 @@ def test_szenarien_antwort():
     assert "Wechselkurs unter rund 1,33 und der Frachtfaktor über rund 0,56" in text
     html = " ".join(e.proto.body for e in test.get("html"))
     assert "Genauer Wert: 1,3252" in html and "Genauer Wert: 0,5610" in html
-    assert "10 bis 405 Nordkabel GmbH 406 bis 1.723 KabelPol ab 1.724 Shenzhen Connect" in text
+    assert "10 bis 405 Nordkabel GmbH 406 bis 1.723 KabelPol 1.724 bis 1.999 Shenzhen Connect "\
+           "2.000 bis 4.071 KabelPol ab 4.072 Shenzhen Connect" in text
+    assert "Der günstigste Lieferant wechselt 4-mal, ab 4.072 Stück ist es Shenzhen Connect" in " ".join(
+        x.value for x in test.subheader)
 
 
 def test_szenarien_sieger_wechselt():
@@ -219,6 +223,8 @@ def test_szenario_speichern_vergleichen_laden_loeschen():
     (kalk.BreakEven("immer"), "bei jeder Menge günstiger"),
     (kalk.BreakEven("nie"), "nie günstiger"),
     (kalk.BreakEven("gleich"), "bei jeder Menge gleich teuer"),
+    (kalk.BreakEven("bereiche", bereiche=((1724, 1999), (4072, None))), "günstiger bei 1.724 bis 1.999 und ab 4.072 Stück"),
+    (kalk.BreakEven("bereiche", bereiche=((600, 900),)), "nur bei 600 bis 900 Stück günstiger"),
 ])
 def test_break_even_text(ergebnis, text):
     assert oberflaeche.break_even_text(ergebnis, 500) == text
@@ -296,6 +302,35 @@ def test_loeschen_warnt_vor_abhaengigen_daten():
     assert "gelöscht" in texte(test)
     with datenbank.verbindung() as conn:
         assert "L1" not in set(datenbank.abfrage(conn, "tabelle_bestellungen")["lieferant_id"])
+
+
+def test_staffelpreis_anlegen_aendern_loeschen():
+    test = seite("daten", wert_ansicht="staffelpreise")
+    assert "KabelPol, USB-C-Kabel 2 m 2.000 2,15" in texte(test)
+    for menge, erwartet in (("2000", "gibt es schon einen Preis ab dieser Menge"), ("5.000", "Staffelpreis angelegt")):
+        feld(test, "Angebot").select("AN04")
+        feld(test, "Ab Menge (Stück)").input(menge)
+        feld(test, "Preis").input("2,05")
+        knopf(test, "Anlegen").click().run()
+        assert erwartet in texte(test)
+
+    test.selectbox[0].select("AN04 ab 5000").run()
+    feld(test, "Preis").input("2,01")
+    knopf(test, "Änderungen speichern").click().run()
+    with datenbank.verbindung() as conn:
+        assert datenbank.angebote_laden(conn, "A1")[1].staffeln == ((2000, 2.15), (5000, 2.01))
+
+    test.selectbox[0].select("AN04 ab 5000").run()
+    test.checkbox[0].check().run()
+    knopf(test, "Löschen").click().run()
+    with datenbank.verbindung() as conn:
+        assert datenbank.angebote_laden(conn, "A1")[1].staffeln == ((2000, 2.15),)
+
+
+def test_mehr_bestellen_hinweis():
+    assert "Mehr bestellen lohnt sich" not in texte(seite("vergleich"))
+    for name in ("vergleich", "szenarien"):
+        assert "Mehr bestellen lohnt sich: 2.000 Stück bei KabelPol" in texte(seite(name, wert_menge="1950"))
 
 
 def test_angebot_doppelt():

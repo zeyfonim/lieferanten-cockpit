@@ -45,6 +45,9 @@ TABELLEN = {
         "angebot_id": Spalte("text"), "lieferant_id": Spalte("text"), "artikel_id": Spalte("text"),
         "preis": PREIS, "waehrung": Spalte("waehrung"), "mindestmenge": Spalte("ganzzahl", minimum=1),
     },
+    "staffelpreise": {
+        "angebot_id": Spalte("text"), "ab_menge": Spalte("ganzzahl", minimum=2), "preis": PREIS,
+    },
     "bestellungen": {
         "bestell_id": Spalte("text"), "bestelldatum": Spalte("datum"),
         "lieferant_id": Spalte("text"), "artikel_id": Spalte("text"),
@@ -53,17 +56,21 @@ TABELLEN = {
     },
 }
 
-# Was darf in einer Tabelle nicht doppelt vorkommen?
+DARF_LEER_SEIN = ("staffelpreise", "bestellungen")
+
+# Was darf in einer Tabelle nicht doppelt vorkommen? An erster Stelle steht der Schlüssel.
 EINDEUTIG = {
     "lieferanten": [("lieferant_id",), ("name",)],
     "artikel": [("artikel_id",), ("name",)],
     "angebote": [("angebot_id",), ("lieferant_id", "artikel_id")],
+    "staffelpreise": [("angebot_id", "ab_menge")],
     "bestellungen": [("bestell_id",)],
 }
 # Fremdschlüssel: Spalte -> (Tabelle, in der die ID existieren muss, Tabellen, die sie verwenden)
 VERWEISE = {
     "lieferant_id": ("lieferanten", ("angebote", "bestellungen")),
     "artikel_id": ("artikel", ("angebote", "bestellungen", "szenarien")),
+    "angebot_id": ("angebote", ("staffelpreise",)),
 }
 
 
@@ -217,7 +224,7 @@ def _pruefe_werte(tabelle: str, roh: Rohtabelle) -> tuple[list[tuple[int, dict]]
     doppelt = [name for name in spalten if roh.spalten.count(name) > 1]
     if doppelt:
         return [], [Fehler(tabelle, 1, f"Spalte kommt mehrfach vor: {', '.join(doppelt)}")]
-    if not roh.zeilen and tabelle != "bestellungen":
+    if not roh.zeilen and tabelle not in DARF_LEER_SEIN:
         return [], [Fehler(tabelle, None, "Die Tabelle enthält keine Daten")]
 
     zeilen, fehler = [], []
@@ -249,7 +256,7 @@ def _pruefe_duplikate(tabelle: str, zeilen: list[tuple[int, dict]]) -> list[Fehl
             if wert in gesehen:
                 ort = f"steht schon in Zeile {gesehen[wert]}" if gesehen[wert] else "gibt es schon"
                 fehler.append(Fehler(
-                    tabelle, nummer, f"Duplikat: {' + '.join(schluessel)} „{' + '.join(wert)}“ {ort}",
+                    tabelle, nummer, f"Duplikat: {' + '.join(schluessel)} „{' + '.join(map(str, wert))}“ {ort}",
                 ))
             else:
                 gesehen[wert] = nummer
@@ -284,6 +291,17 @@ def _pruefe_verweise(
     return fehler
 
 
+def _staffeln_mitnehmen(conn: sqlite3.Connection, geprueft: dict[str, list[tuple[int, dict]]]) -> None:
+    """Staffelpreise gehören zum Angebot. Verschwindet ein Angebot, entfallen auch seine Stufen."""
+    if "angebote" not in geprueft or "staffelpreise" in geprueft:
+        return
+    angebote = {zeile.get("angebot_id") for _, zeile in geprueft["angebote"]}
+    bisher = datenbank.abfrage(conn, "tabelle_staffelpreise").to_dict("records")
+    bleiben = [(None, zeile) for zeile in bisher if zeile["angebot_id"] in angebote]
+    if len(bleiben) < len(bisher):
+        geprueft["staffelpreise"] = bleiben
+
+
 def pruefen(
     conn: sqlite3.Connection, rohdaten: dict[str, Rohtabelle]
 ) -> tuple[dict[str, list[dict]], list[Fehler]]:
@@ -297,6 +315,7 @@ def pruefen(
     # Fehlt eine ganze Spalte, wären Folgefehler bei den Verweisen nur verwirrend.
     lesbar = all(zeilen or not rohdaten[tabelle].zeilen for tabelle, zeilen in geprueft.items())
     if lesbar:
+        _staffeln_mitnehmen(conn, geprueft)
         fehler += _pruefe_verweise(conn, geprueft)
 
     fehler.sort(key=lambda x: (list(TABELLEN).index(x.tabelle), x.zeile or 0))

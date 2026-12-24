@@ -48,7 +48,7 @@ def test_aendern_laesst_andere_unveraendert(conn):
     assert nachher.iloc[1:].equals(vorher.iloc[1:])
 
 
-@pytest.mark.parametrize("tabelle", ["lieferanten", "artikel", "angebote"])
+@pytest.mark.parametrize("tabelle", ["lieferanten", "artikel", "angebote", "staffelpreise"])
 def test_speichern_ohne_aenderung_veraendert_nichts(conn, tabelle):
     vorher = datenbank.abfrage(conn, f"tabelle_{tabelle}")
     for zeile in vorher.to_dict("records"):
@@ -59,7 +59,7 @@ def test_speichern_ohne_aenderung_veraendert_nichts(conn, tabelle):
 def test_loeschen_nur_mit_abhaengigen(conn):
     pflege.szenario_speichern(conn, {"name": "S", "artikel_id": "A1", "menge": 1, "kurs": 1.1, "frachtfaktor": 1})
     abhaengig = pflege.abhaengige(conn, "artikel", "A1")
-    assert abhaengig["angebote"] == 3 and abhaengig["szenarien"] == 1
+    assert abhaengig["angebote"] == 3 and abhaengig["szenarien"] == 1 and abhaengig["staffelpreise"] == 1
     vorher = len(datenbank.abfrage(conn, "tabelle_bestellungen"))
     datenbank.loeschen(conn, "artikel", "A1")
     assert len(datenbank.abfrage(conn, "tabelle_bestellungen")) == vorher - abhaengig["bestellungen"]

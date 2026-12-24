@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import streamlit as st
 
-from src import datenbank, diagramme, gestaltung
+from src import auswertung, datenbank, diagramme, gestaltung
 from src import format_de as f
 from src import kalkulation as kalk
 
@@ -91,11 +91,6 @@ def artikelnamen(conn) -> dict[str, str]:
     return datenbank.abfrage(conn, "tabelle_artikel").set_index("artikel_id")["name"].to_dict()
 
 
-def angebote_laden(conn, artikel_id: str) -> list[kalk.Angebot]:
-    daten = datenbank.abfrage(conn, "angebote_zum_artikel", {"artikel_id": artikel_id})
-    return [kalk.Angebot(**zeile) for zeile in daten.to_dict("records")]
-
-
 # --------------------------------------------------------------- Seitenleiste
 
 def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: int):
@@ -159,7 +154,7 @@ def szenario_waehlen(conn, titel: str) -> Szenario:
         )
     werte = _eingaben_anzeigen(titel)
     gestaltung.kopf(titel, f"{artikel[artikel_id]}, {werte.text()}")
-    angebote = angebote_laden(conn, artikel_id)
+    angebote = datenbank.angebote_laden(conn, artikel_id)
     if not angebote:
         gestaltung.leer(f"Für {artikel[artikel_id]} liegt kein Angebot vor",
                         "Legen Sie auf der Seite „Daten“ ein Angebot an oder wählen Sie links einen anderen Artikel.")
@@ -192,11 +187,29 @@ def break_even_text(ergebnis: kalk.BreakEven, mindestmenge: int) -> str:
         if ergebnis.menge < mindestmenge:
             text += f" (nicht bestellbar, Mindestmenge {f.zahl(mindestmenge)} Stück)"
         return text
+    if ergebnis.status == "bereiche":
+        teile = [auswertung.spanne(von, bis) for von, bis in ergebnis.bereiche]
+        text = f"günstiger bei {', '.join(teile[:-1])} und {teile[-1]} Stück" if len(teile) > 1 \
+            else f"nur bei {teile[0]} Stück günstiger"
+        if ergebnis.bereiche[0][0] < mindestmenge:
+            text += f" (bestellbar erst ab {f.zahl(mindestmenge)} Stück)"
+        return text
     return {
         "immer": "bei jeder Menge günstiger",
         "nie": "nie günstiger",
         "gleich": "bei jeder Menge gleich teuer",
     }[ergebnis.status]
+
+
+def staffel_text(angebote: list[kalk.Angebot]) -> str | None:
+    """Alle Staffelpreise in einem Satz. None, wenn es keine gibt."""
+    teile = [
+        f"{a.lieferant} " + ", ".join(
+            f"ab {f.zahl(ab_menge)} Stück {f.zahl(preis, f.stellen([a.preis, preis]))} {a.waehrung}"
+            for ab_menge, preis in a.staffeln)
+        for a in angebote if a.staffeln
+    ]
+    return f"Staffelpreise: {'; '.join(teile)}. Der Preis gilt jeweils für die ganze Bestellung." if teile else None
 
 
 def lieferbar_text(k: kalk.Kalkulation) -> str:

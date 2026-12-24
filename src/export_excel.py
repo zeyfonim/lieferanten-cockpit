@@ -113,6 +113,42 @@ def _blatt_parameter(blatt, artikel, menge, kurs, frachtfaktor, angebote, gewich
     _breiten(blatt, 32, len(angebote) + 1)
 
 
+def _blatt_staffelpreise(blatt, angebote: list[kalk.Angebot]) -> None:
+    """Oben der Preis bei der geplanten Menge, darunter alle Stufen. Spalten wie auf „Parameter“."""
+    _schreibe(blatt, 1, 1, "Staffelpreise").font = TITEL
+    _schreibe(blatt, 2, 1, "Stufen nach Menge aufsteigend eintragen, höchstens "
+                           f"{_stufen(angebote) - 1}. Der Preis gilt für die ganze Bestellung.")
+    stufen = _stufen(angebote)
+    erste_menge, erster_preis = 7, 7 + stufen + 1
+    _schreibe(blatt, 4, 1, "Preis bei der geplanten Menge").font = Font(bold=True)
+    _schreibe(blatt, erste_menge - 1, 1, "Gilt ab Menge (Stück)")
+    _schreibe(blatt, erster_preis - 1, 1, "Preis in der Währung des Angebots")
+    for nummer in range(stufen):
+        for start in (erste_menge, erster_preis):
+            _schreibe(blatt, start + nummer, 1, "Grundpreis" if nummer == 0 else f"Stufe {nummer}")
+
+    for spalte, angebot in enumerate(angebote, start=2):
+        s = get_column_letter(spalte)
+        _formel(blatt, 3, spalte, f"=Parameter!{s}${ZEILE['name']}").alignment = Alignment(horizontal="right")
+        mengen = f"{s}${erste_menge}:{s}${erste_menge + stufen - 1}"
+        preise = f"{s}${erster_preis}:{s}${erster_preis + stufen - 1}"
+        _formel(blatt, 4, spalte, f'=INDEX({preise},COUNTIF({mengen},"<="&{MENGE}))', DEZIMAL)
+        _schreibe(blatt, erste_menge, spalte, 1, ZAHL)
+        _formel(blatt, erster_preis, spalte, f"=Parameter!{s}${ZEILE['preis']}", DEZIMAL)
+        for nummer in range(1, stufen):
+            ab_menge, preis = angebot.staffeln[nummer - 1] if nummer <= len(angebot.staffeln) else (None, None)
+            _schreibe(blatt, erste_menge + nummer, spalte, ab_menge, ZAHL, eingabe=True)
+            _schreibe(blatt, erster_preis + nummer, spalte, preis, DEZIMAL, eingabe=True)
+    for zeile in (3, erste_menge - 1, erster_preis - 1):
+        _kopfzeile(blatt, zeile, len(angebote) + 1)
+    _breiten(blatt, 36, len(angebote) + 1)
+
+
+def _stufen(angebote: list[kalk.Angebot]) -> int:
+    """Zeilen je Block: Grundpreis, alle vorhandenen Stufen und Platz für weitere."""
+    return max(6, max((len(a.staffeln) for a in angebote), default=0) + 3)
+
+
 def _blatt_kalkulation(blatt, anzahl: int):
     _schreibe(blatt, 1, 1, "Bezugskalkulation").font = TITEL
     letzte = get_column_letter(anzahl + 1)
@@ -128,7 +164,7 @@ def _blatt_kalkulation(blatt, anzahl: int):
         p = {name: f"Parameter!{s}${zeile}" for name, zeile in ZEILE.items()}
         formeln = [
             (3, f"={p['name']}", None),
-            (4, f'=IF({p["waehrung"]}="USD",{p["preis"]}/{KURS},{p["preis"]})', EURO_GENAU),
+            (4, f'=IF({p["waehrung"]}="USD",Staffelpreise!{s}$4/{KURS},Staffelpreise!{s}$4)', EURO_GENAU),
             (5, f"={s}4*{MENGE}", EURO),
             (6, f"={s}5*{p['skonto']}", EURO),
             (7, f'=IF({p["ist_eu"]}="ja",0,({p["importfracht_fix"]}+{p["importfracht_je_stueck"]}'
@@ -209,6 +245,7 @@ def bericht(
     parameter = mappe.active
     parameter.title = "Parameter"
     _blatt_parameter(parameter, artikel, menge, kurs, frachtfaktor, angebote, gewichte)
+    _blatt_staffelpreise(mappe.create_sheet("Staffelpreise"), angebote)
     _blatt_kalkulation(mappe.create_sheet("Kalkulation"), len(angebote))
     _blatt_nutzwert(mappe.create_sheet("Nutzwertanalyse"), len(angebote))
     mappe.calculation.fullCalcOnLoad = True
@@ -216,7 +253,7 @@ def bericht(
 
 
 def vorlage(conn: sqlite3.Connection) -> bytes:
-    """Importvorlage: vier Blätter mit den richtigen Spalten und den aktuellen Daten."""
+    """Importvorlage: ein Blatt je Tabelle mit den richtigen Spalten und den aktuellen Daten."""
     mappe = Workbook()
     mappe.remove(mappe.active)
     for tabelle, spalten in TABELLEN.items():

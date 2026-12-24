@@ -17,9 +17,10 @@ KONTROLLWERTE = [
 ]
 
 
-def angebote_laden(conn, artikel_id):
-    daten = datenbank.abfrage(conn, "angebote_zum_artikel", {"artikel_id": artikel_id})
-    return [kalk.Angebot(**zeile) for zeile in daten.to_dict("records")]
+def angebote_laden(conn, artikel_id, mit_staffeln=True):
+    """mit_staffeln=False: Stand vor Version 3, dafür gelten die älteren Kontrollwerte."""
+    angebote = datenbank.angebote_laden(conn, artikel_id)
+    return angebote if mit_staffeln else [replace(a, staffeln=()) for a in angebote]
 
 
 def kalkulieren(conn, artikel_id="A1", menge=1000, kurs=1.15, fracht=1):
@@ -31,7 +32,7 @@ def test_kontrollwerte(conn, artikel, menge, kurs, fracht, preise, mengen, nutzw
     ergebnis = kalkulieren(conn, artikel, menge, kurs, fracht)
     assert [round(k.einstandspreis, 4) for k in ergebnis] == list(preise)
 
-    l1, l2, l3 = angebote_laden(conn, artikel)
+    l1, l2, l3 = angebote_laden(conn, artikel, mit_staffeln=False)
     assert kalk.break_even(l1, l2, kurs, fracht) == kalk.BreakEven("ab_menge", mengen[0])
     assert kalk.break_even(l1, l3, kurs, fracht) == kalk.BreakEven("ab_menge", mengen[1])
 
@@ -48,7 +49,7 @@ def test_kontrollwerte_gesamtkosten_und_steuer(conn):
 @pytest.mark.parametrize("artikel,menge,kurs,fracht", [k[:4] for k in KONTROLLWERTE])
 def test_zerlegungen_ergeben_den_einstandspreis(conn, artikel, menge, kurs, fracht):
     for k in kalkulieren(conn, artikel, menge, kurs, fracht):
-        fix, variabel = kalk.fixe_und_variable_kosten(k.angebot, kurs, fracht)
+        fix, variabel = kalk.fixe_und_variable_kosten(k.angebot, menge, kurs, fracht)
         assert variabel + fix / menge == pytest.approx(k.einstandspreis)
         assert sum(kalk.kostenanteile_je_stueck(k).values()) == pytest.approx(k.einstandspreis)
 
@@ -81,7 +82,7 @@ def test_break_even_ist_die_erste_guenstige_menge(conn):
     (99, 3.00, kalk.BreakEven("nie")),
 ])
 def test_break_even_alle_faelle(conn, fix, preis, erwartet):
-    basis = angebote_laden(conn, "A1")[1]
+    basis = angebote_laden(conn, "A1", mit_staffeln=False)[1]
     vergleich = replace(basis, preis=2.0, lieferung_abwicklung_fix=100)
     angebot = replace(basis, preis=preis, lieferung_abwicklung_fix=fix)
     ergebnis = kalk.break_even(angebot, vergleich, 1.15, 1)
@@ -103,14 +104,14 @@ def test_break_even_alle_faelle(conn, fix, preis, erwartet):
 
 
 def test_break_even_gleich_trotz_gleitkomma(conn):
-    basis = angebote_laden(conn, "A1")[1]
+    basis = angebote_laden(conn, "A1", mit_staffeln=False)[1]
     in_euro = replace(basis, preis=3.0)
     in_dollar = replace(basis, preis=3.3, waehrung="USD")  # 3.3 / 1.1 = 2.9999999999999996
     assert kalk.break_even(in_dollar, in_euro, 1.1, 1).status == "gleich"
 
 
 def test_break_even_exakte_ganze_zahl(conn):
-    _, l2, _ = angebote_laden(conn, "A1")
+    _, l2, _ = angebote_laden(conn, "A1", mit_staffeln=False)
     a = replace(l2, preis=1.0, lieferung_abwicklung_fix=100)
     b = replace(l2, preis=1.1, lieferung_abwicklung_fix=0)
     assert kalk.break_even(a, b, 1.15, 1).menge == 1000

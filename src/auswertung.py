@@ -64,12 +64,22 @@ def mindestmenge_hinweise(kalkulationen: list[kalk.Kalkulation]) -> list[str]:
     ]
 
 
-def bereich_text(bereich: kalk.Mengenbereich) -> str:
-    if bereich.bis is None:
-        return f"ab {f.zahl(bereich.von)}"
-    if bereich.von == bereich.bis:
-        return f.zahl(bereich.von)
-    return f"{f.zahl(bereich.von)} bis {f.zahl(bereich.bis)}"
+def spanne(von: int, bis: int | None) -> str:
+    """'ab 500', '500' oder '10 bis 405'"""
+    if bis is None:
+        return f"ab {f.zahl(von)}"
+    return f.zahl(von) if von == bis else f"{f.zahl(von)} bis {f.zahl(bis)}"
+
+
+def mehr_bestellen_text(angebote, menge: int, kurs: float, frachtfaktor: float) -> str | None:
+    """Hinweis, wenn eine größere Bestellung insgesamt weniger kostet."""
+    mehr = kalk.mehr_bestellen(angebote, menge, kurs, frachtfaktor)
+    if mehr is None:
+        return None
+    groesser, geplant = mehr.groesser, mehr.geplant
+    return (f"Mehr bestellen lohnt sich: {f.zahl(groesser.menge)} Stück bei {groesser.angebot.lieferant} kosten "
+            f"{f.euro(groesser.gesamtkosten)}, das sind {f.euro(mehr.ersparnis)} weniger als "
+            f"{f.zahl(geplant.menge)} Stück bei {geplant.angebot.lieferant}.")
 
 
 def kipppunkt_text(groesse: str, jetzt: float, darunter, darueber) -> str:
@@ -112,11 +122,14 @@ def stabilitaet(kalkulationen, kurs: float, frachtfaktor: float) -> str | None:
 
 def bereiche_titel(bereiche: list[kalk.Mengenbereich]) -> str:
     """Überschrift für das Mengendiagramm: Was gilt bei großen Mengen?"""
-    letzter = bereiche[-1]
+    letzter, mit_sieger = bereiche[-1], [b.sieger for b in bereiche if b.sieger]
     if not letzter.sieger:
         return "Für diesen Artikel gibt es keinen lieferbaren Anbieter"
     if len(letzter.sieger) > 1:
         return f"Ab {f.zahl(letzter.von)} Stück sind {namen(letzter.sieger)} gleich günstig"
+    if len(mit_sieger) > len(set(mit_sieger)):  # Durch Staffelpreise kommt ein Lieferant mehrmals vorn an.
+        return (f"Der günstigste Lieferant wechselt {len(mit_sieger) - 1}-mal, "
+                f"ab {f.zahl(letzter.von)} Stück ist es {letzter.sieger[0].lieferant}")
     return f"Ab {f.zahl(letzter.von)} Stück ist {letzter.sieger[0].lieferant} am günstigsten"
 
 
@@ -172,6 +185,9 @@ def risiken(
             heute = f.kurs(kurs) if groesse == "kurs" else f"× {f.zahl(frachtfaktor, 1)}"
             liste.append(f"{name} (jetzt {heute}): {kipppunkt_text(groesse, jetzt, *punkte)}.")
 
+    mehr = mehr_bestellen_text(alle, menge, kurs, frachtfaktor)
+    if mehr:
+        liste.append(mehr)
     liste.append(f"Lieferzeit: {f.zahl(angebot.lieferzeit_tage)} Tage.")
     bestellungen = volumen.set_index("lieferant_id")["bestellungen"].get(angebot.lieferant_id, 0)
     if bestellungen == 0:

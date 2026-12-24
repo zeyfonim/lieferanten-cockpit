@@ -11,7 +11,7 @@ with datenbank.verbindung() as conn:
     szenario = oberflaeche.szenario_waehlen(conn, "Szenarien")
     gespeicherte = datenbank.abfrage(conn, "tabelle_szenarien").to_dict("records")
     artikel = oberflaeche.artikelnamen(conn)
-    angebote_je_artikel = {i: oberflaeche.angebote_laden(conn, i) for i in artikel}
+    angebote_je_artikel = {i: datenbank.angebote_laden(conn, i) for i in artikel}
 
 kalkulationen = szenario.kalkulationen()
 kurs, fracht = szenario.kurs, szenario.frachtfaktor
@@ -19,7 +19,8 @@ kurs, fracht = szenario.kurs, szenario.frachtfaktor
 # ------------------------------------------------------------------- Antwort
 if kalk.rangfolge(kalkulationen):
     gestaltung.antwort(
-        auswertung.empfehlung(kalkulationen), auswertung.stabilitaet(kalkulationen, kurs, fracht)
+        auswertung.empfehlung(kalkulationen), auswertung.stabilitaet(kalkulationen, kurs, fracht),
+        auswertung.mehr_bestellen_text(szenario.angebote, szenario.menge, kurs, fracht),
     )
 else:
     oberflaeche.keiner_liefert(szenario.angebote)
@@ -30,7 +31,7 @@ gestaltung.abschnitt(auswertung.bereiche_titel(bereiche))
 gestaltung.tabelle(
     [Spalte("Bestellmenge (Stück)"), Spalte("Günstigster Lieferant")],
     [
-        [auswertung.bereich_text(b),
+        [auswertung.spanne(b.von, b.bis),
          auswertung.namen(b.sieger) if b.sieger else "kein Lieferant, Menge unter jeder Mindestmenge"]
         for b in bereiche
     ],
@@ -46,6 +47,7 @@ st.plotly_chart(
 st.caption(
     "Fett: Bereich der aktuellen Menge. Schwarze Punkte: Hier wechselt der günstigste Lieferant. "
     "Gepunktete Linie: unter der Mindestmenge, nicht bestellbar."
+    + (" Sprung in einer Linie: Dort beginnt ein Staffelpreis." if any(a.staffeln for a in szenario.angebote) else "")
 )
 
 # --------------------------------------------------------------- Kipppunkte
@@ -205,4 +207,4 @@ with st.expander("Vergleich mit dem Basisszenario"):
     st.caption(f"Basis: {f.zahl(kalk.BASIS_MENGE)} Stück, Kurs {f.zahl(kalk.BASIS_KURS, 2)}, "
                f"Frachtfaktor {f.zahl(kalk.BASIS_FRACHTFAKTOR, 1)}.")
 
-gestaltung.begriffe("Einstandspreis", "Mindestmenge", "Break-even", "Kipppunkt", "Frachtfaktor")
+gestaltung.begriffe("Einstandspreis", "Mindestmenge", "Staffelpreis", "Break-even", "Kipppunkt", "Frachtfaktor")
