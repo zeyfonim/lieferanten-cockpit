@@ -1,0 +1,5 @@
+# Zum Testen und Prüfen, zusätzlich zu den Paketen der App
+-r requirements.txt
+pytest==9.2.0
+pypdf==7.4.2
+ruff==0.17.8

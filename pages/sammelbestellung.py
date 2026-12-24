@@ -153,4 +153,5 @@ with st.expander("Jeder Artikel einzeln bestellt"):
     )
 with st.expander("So wird gerechnet"):
     gestaltung.liste(auswertung.SAMMEL_REGEL)
-gestaltung.begriffe("Sammelbestellung", "Skonto", "Mindestmenge", "Staffelpreis", "Frachtfaktor", "Lieferverzug", "Reklamationsquote")
+gestaltung.begriffe("Sammelbestellung", "Skonto", "Mindestmenge", "Staffelpreis", "Frachtfaktor",
+                    "Lieferverzug", "Reklamationsquote")

@@ -26,6 +26,7 @@ if [ ! -x .venv/bin/python ] || ! .venv/bin/python -c "" 2>/dev/null; then
 fi
 
 # Nur installieren, wenn sich requirements.txt seit dem letzten Mal geändert hat.
+# Die Pakete zum Testen (requirements-dev.txt) braucht die App nicht.
 if ! cmp -s requirements.txt .venv/installiert.txt; then
   echo "Pakete werden installiert. Das dauert ein bis zwei Minuten und braucht Internet."
   .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt \

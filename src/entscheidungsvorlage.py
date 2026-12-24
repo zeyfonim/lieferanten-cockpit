@@ -99,7 +99,8 @@ def _tabelle(pdf: Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str
                ("Nutzwert", 15), ("Lieferzeit", 16), ("Mindestmenge", 21)]
     stellen = f.stellen([k.einstandspreis for k in kalkulationen], risiko.values())
     zeilen = [
-        [k.angebot.lieferant, f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, stellen),
+        [k.angebot.lieferant, f"{f.zahl(kalk.angebotspreis(k.angebot, k.menge), 2)} {k.angebot.waehrung}",
+         f.euro(k.einstandspreis, stellen),
          f.euro(risiko[k.angebot.lieferant_id], stellen) if k.angebot.lieferant_id in risiko else "keine Erfahrung",
          f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2) if k.lieferbar else "–",
          f"{f.zahl(k.angebot.lieferzeit_tage)} Tage", f.zahl(k.angebot.mindestmenge) + ("" if k.lieferbar else " *")]

@@ -38,7 +38,8 @@ CSS = f"""
 
 .lc-unterzeile {{ color: {TEXT_LEISE}; margin: -.4rem 0 .4rem; }}
 [data-testid="stMain"] h3 {{ margin-top: .8rem; }}
-.lc-antwort {{ text-wrap: balance; font-size: 1.35rem; line-height: 1.4; font-weight: 600; color: {AKZENT}; margin: 0; max-width: 60rem; }}
+.lc-antwort {{ text-wrap: balance; font-size: 1.35rem; line-height: 1.4; font-weight: 600; color: {AKZENT};
+              margin: 0; max-width: 60rem; }}
 .lc-zusatz {{ margin: .5rem 0 0; max-width: 60rem; line-height: 1.5; }}
 
 .lc-karten {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 1rem; }}

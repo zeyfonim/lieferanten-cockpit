@@ -52,7 +52,8 @@ def grosse_datenbank(tmp_path_factory):
 
 
 @pytest.mark.parametrize("name,zustand", [
-    ("uebersicht", {}), ("vergleich", {}), ("sammelbestellung", {}), ("szenarien", {}), ("nutzwertanalyse", {}), ("einkaufsanalyse", {}),
+    ("uebersicht", {}), ("vergleich", {}), ("sammelbestellung", {}), ("szenarien", {}), ("nutzwertanalyse", {}),
+        ("einkaufsanalyse", {}),
     *(("daten", {"wert_ansicht": a}) for a in ("lieferanten", "angebote", "staffelpreise", "bestellungen", "import")),
     ("daten", {"wert_ansicht": "bestellungen", "wert_suche_bestellungen": "Lieferant 7 artikel 3"}),
 ])

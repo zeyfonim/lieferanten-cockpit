@@ -23,7 +23,8 @@ BEZEICHNUNG = {
 ID_BEZEICHNUNG = {"lieferanten": "Lieferanten-ID", "artikel": "Artikel-ID", "angebote": "Angebot-ID",
                   "bestellungen": "Bestell-ID"}
 ANZAHLWORTE = {  # Einzahl und Mehrzahl für Löschhinweise
-    "angebote": ("Angebot", "Angebote"), "staffelpreise": ("Staffelpreis", "Staffelpreise"), "bestellungen": ("Bestellung", "Bestellungen"),
+    "angebote": ("Angebot", "Angebote"), "staffelpreise": ("Staffelpreis", "Staffelpreise"),
+    "bestellungen": ("Bestellung", "Bestellungen"),
     "szenarien": ("gespeichertes Szenario", "gespeicherte Szenarien"),
 }
 PROZENT_SPALTEN = ("skonto", "zollsatz")

@@ -461,8 +461,8 @@ def test_sicherung_und_wiederherstellen():
 def test_daten_import_und_zuruecksetzen():
     test = seite("daten", wert_ansicht="import")
     inhalt = (
-        "angebot_id;lieferant_id;artikel_id;preis;waehrung;mindestmenge\nP1;L2;A1;1.234,56;EUR;1\n"
-    ).encode()
+        b"angebot_id;lieferant_id;artikel_id;preis;waehrung;mindestmenge\nP1;L2;A1;1.234,56;EUR;1\n"
+    )
     for _ in range(2):  # derselbe Import zweimal ergibt denselben Stand
         test.file_uploader[0].upload("angebote.csv", inhalt, "text/csv").run()
         assert test.selectbox[0].value == "angebote"  # an den Spaltennamen erkannt
@@ -576,7 +576,8 @@ def test_sammelbestellung_ohne_bestellhistorie():
 def test_sammelbestellung_zu_viele_varianten():
     with datenbank.verbindung() as conn:
         for n in range(4, 15):
-            datenbank.einfuegen(conn, "artikel", {"artikel_id": f"A{n}", "name": f"Artikel {n}", "zollsatz": 0, "importfracht_je_stueck": 0})
+            datenbank.einfuegen(conn, "artikel", {"artikel_id": f"A{n}", "name": f"Artikel {n}", "zollsatz": 0,
+                                                  "importfracht_je_stueck": 0})
             for lieferant in ("L1", "L2", "L3"):
                 datenbank.einfuegen(conn, "angebote", {"angebot_id": f"N{n}{lieferant}", "lieferant_id": lieferant,
                                                        "artikel_id": f"A{n}", "preis": 2, "waehrung": "EUR", "mindestmenge": 1})

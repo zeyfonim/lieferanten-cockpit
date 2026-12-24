@@ -216,7 +216,7 @@ def _blatt_nutzwert(blatt, anzahl: int):
     for spalte in range(2, anzahl + 2):
         s = get_column_letter(spalte)
 
-        def wenn_lieferbar(formel: str) -> str:
+        def wenn_lieferbar(formel: str, s: str = s) -> str:
             return f'=IF(Kalkulation!{s}14="ja",{formel},"–")'
 
         formeln = [

@@ -56,7 +56,8 @@ def _bericht(groesse: float, artikel, mengen, kurs, frachtfaktor, beste, summe_e
     pdf.absatz(auswertung.SAMMEL_ZUVERLAESSIGKEIT, 8, farbe=LEISE)
 
     pdf.ueberschrift("Beste Verteilung")
-    _tabelle(pdf, [("Artikel", 40), ("Lieferant", 32), ("Menge", 16), ("Angebot", 20), ("Ware", 24), ("Fracht", 21), ("Zoll", 21)], [
+    _tabelle(pdf, [("Artikel", 40), ("Lieferant", 32), ("Menge", 16), ("Angebot", 20), ("Ware", 24), ("Fracht", 21),
+                   ("Zoll", 21)], [
         [artikel[p.artikel_id], lf.lieferant, f.zahl(p.kalkulation.menge), auswertung.angebotspreis(p.kalkulation),
          f.euro(p.ware), f.euro(p.kalkulation.importfracht), f.euro(p.kalkulation.zoll)]
         for lf in beste.lieferungen for p in lf.positionen

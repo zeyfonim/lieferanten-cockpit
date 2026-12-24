@@ -10,10 +10,9 @@ import openpyxl
 import pypdf
 import pytest
 
-from src import auswertung, datenbank, export_excel
+from src import auswertung, datenbank, export_excel, sammelbericht, sammelbestellung
 from src import format_de as f
 from src import kalkulation as kalk
-from src import sammelbericht, sammelbestellung
 from tests.test_kalkulation import KONTROLLWERTE, angebote_laden
 
 LIBREOFFICE = shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice"
@@ -142,7 +141,8 @@ def test_sammelbericht_pdf_mit_chinesischen_namen(conn):
                 for i in artikel}
     beste = sammelbestellung.beste_verteilung(angebote, mengen, 1.15, 1)
     alternativen = sammelbestellung.alles_bei_einem(angebote, mengen, 1.15, 1)
-    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, alternativen, zuverlaessigkeit(conn, beste))
+    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, alternativen,
+                                     zuverlaessigkeit(conn, beste))
     text = " ".join(pypdf.PdfReader(io.BytesIO(inhalt)).pages[0].extract_text().split())
     assert all(x in text for x in ("Alles bei 深圳连接", "Hub 集线器 深圳连接 1.000", "☐☐☐"))
 
@@ -169,7 +169,8 @@ def test_zahlen_neben_chinesischen_namen(conn):
     mengen = {i: 1000 + n for n, i in enumerate(artikel)}
     angebot = replace(angebote_laden(conn, "A1")[1], lieferant="深圳连接")
     beste = sammelbestellung.verteilen(dict.fromkeys(artikel, angebot), mengen, 1.15, 1)
-    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, [], [["深圳连接", "7 Tage", "1,5 Tage", "2,3 %"]])
+    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, [],
+                                     [["深圳连接", "7 Tage", "1,5 Tage", "2,3 %"]])
     leser = pypdf.PdfReader(io.BytesIO(inhalt))
     text = " ".join(" ".join(s.extract_text() for s in leser.pages).split())
     assert len(leser.pages) > 2
@@ -187,7 +188,8 @@ def test_sammelbericht_pdf(conn):
     seiten = pypdf.PdfReader(io.BytesIO(inhalt)).pages
     text = " ".join(seiten[0].extract_text().split())
     assert len(seiten) == 1
-    assert all(x in text for x in ("6.311,00", "6.399,80", "88,80", "nicht möglich", "Mindestmenge 500", "Sie ändern die Verteilung nicht"))
+    assert all(x in text for x in ("6.311,00", "6.399,80", "88,80", "nicht möglich", "Mindestmenge 500",
+                                   "Sie ändern die Verteilung nicht"))
     assert all(" ".join(z) in text for z in zuverlaessigkeit(conn, beste))
     # Viele Artikel: mehrere Seiten, nichts fehlt
     namen = {f"X{n}": f"Artikel {n}" for n in range(80)}

@@ -124,7 +124,8 @@ with st.container(horizontal=True):
 with st.expander("So entstehen die Punkte"):
     gestaltung.liste([
         "Jedes Kriterium bekommt 0 bis 10 Punkte.",
-        "Preis: niedrigster Einstandspreis aller lieferbaren Lieferanten geteilt durch den Einstandspreis des Lieferanten, mal 10.",
+        "Preis: niedrigster Einstandspreis aller lieferbaren Lieferanten "
+        "geteilt durch den Einstandspreis des Lieferanten, mal 10.",
         "Lieferzeit, Qualität und Risiko stehen in den Stammdaten des Lieferanten. "
         "Mehr Punkte beim Risiko bedeuten weniger Risiko.",
         "Nutzwert: Summe aus Punkte mal Gewicht.",

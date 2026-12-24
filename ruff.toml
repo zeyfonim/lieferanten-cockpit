@@ -1,0 +1,13 @@
+# Prüfung des Codes: .venv/bin/ruff check .
+target-version = "py312"
+line-length = 130
+
+[lint]
+# E, W, F: Fehler und Stil; I: Reihenfolge der Importe; B: typische Fallen; UP: moderne Schreibweise;
+# C4, SIM: einfacher schreiben
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM"]
+ignore = [
+    "B905",    # zip() ohne strict: Mehrmals sind die Listen absichtlich verschieden lang
+    "C408",    # dict(color=...) ist in den Beispielen von Plotly üblich und gut lesbar
+    "SIM108",  # if/else über mehrere Zeilen liest sich in den Formeln besser als eine lange Zeile
+]

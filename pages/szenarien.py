@@ -117,7 +117,8 @@ else:
         gestaltung.antwort(auswertung.bestellmenge_titel(moegliche), auswertung.vorrat_hinweis(moegliche))
         gestaltung.tabelle(
             [Spalte("Lieferant"), Spalte("Optimale Menge", True, "Optimale Bestellmenge"),
-             Spalte("Reichweite (Monate)", True), Spalte("Bestellungen im Jahr", True, neben=True), Spalte("Bestellkosten intern", True, neben=True),
+             Spalte("Reichweite (Monate)", True), Spalte("Bestellungen im Jahr", True, neben=True),
+             Spalte("Bestellkosten intern", True, neben=True),
              Spalte("Lagerkosten", True, neben=True), Spalte("Kosten im Jahr", True)],
             [
                 [p.kalkulation.angebot.lieferant, f.zahl(p.menge), f.zahl(p.reichweite, 1),

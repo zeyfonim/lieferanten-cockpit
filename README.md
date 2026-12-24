@@ -63,13 +63,15 @@ python3 -m venv .venv
 
 Die App öffnet sich unter <http://localhost:8501>. Mit `--server.address=localhost` ist sie im Netzwerk nicht sichtbar, denn sie hat keine Anmeldung. Die Datenbank `daten/cockpit.db` entsteht beim ersten Start mit den Demodaten. Zugangsschlüssel sind nicht nötig. Ins Internet geht die App nur, wenn jemand „EZB-Kurs übernehmen“ anklickt. Sonst läuft sie ohne Verbindung.
 
-Tests ausführen:
+Tests und Codeprüfung brauchen ein paar Pakete mehr:
 
 ```bash
+.venv/bin/pip install -r requirements-dev.txt
 .venv/bin/pytest
+.venv/bin/ruff check .
 ```
 
-Zwei Tests rechnen die Excel-Berichte mit LibreOffice nach. Ohne LibreOffice werden sie übersprungen. Kein Test braucht Internet. `.github/workflows/tests.yml` führt alle Tests bei jedem Push auf GitHub aus.
+Zwei Tests rechnen die Excel-Berichte mit LibreOffice nach. Ohne LibreOffice werden sie übersprungen. Kein Test braucht Internet. `.github/workflows/tests.yml` führt beides bei jedem Push auf GitHub aus, mit Python 3.12 und 3.13.
 
 ## Online-Demo
 

@@ -184,4 +184,5 @@ with st.expander("Rechenweg Schritt für Schritt"):
     )
     st.caption("Gerechnet wird ohne Rundung, gerundet wird nur die Anzeige.")
 
-gestaltung.begriffe("Einstandspreis", "Risikobereinigter Preis", "Skonto", "Zollwert", "Mindestmenge", "Staffelpreis", "Nutzwert", "Einfuhrumsatzsteuer")
+gestaltung.begriffe("Einstandspreis", "Risikobereinigter Preis", "Skonto", "Zollwert", "Mindestmenge",
+                    "Staffelpreis", "Nutzwert", "Einfuhrumsatzsteuer")

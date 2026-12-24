@@ -385,7 +385,8 @@ def bestellmenge_titel(plaene: list[Jahresplan]) -> str:
         return f"{satz}."
     abstand = plaene[1].jahreskosten - bester.jahreskosten
     zweiter = plaene[1].kalkulation.angebot.lieferant
-    return f"{satz}, {f.euro(abstand)} weniger als bei {zweiter}." if abstand >= 0.005 else f"{satz}, genauso viel wie bei {zweiter}."
+    vergleich = f"{f.euro(abstand)} weniger als" if abstand >= 0.005 else "genauso viel wie"
+    return f"{satz}, {vergleich} bei {zweiter}."
 
 
 def vorrat_hinweis(plaene: list[Jahresplan]) -> str | None:

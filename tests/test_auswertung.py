@@ -139,7 +139,8 @@ def test_pdf_inhalt(conn):
     assert len(leser.pages) == 1
     for erwartet in ("KabelPol ist mit 2,47 € je Stück am günstigsten", "176,00 €", "größte Länge", "Stück",
                      "Abwägung nötig: für KabelPol sprechen Preis und Risiko, für Nordkabel GmbH spricht der Nutzwert.",
-                     auswertung.REGEL[1], "Einstandspreis Mit Risiko Gesamtkosten Nutzwert Lieferzeit Mindestmenge", "Risiken", "Annahmen", "rund 1,33", "2,72 €", "24.12.2026"):
+                     auswertung.REGEL[1], "Einstandspreis Mit Risiko Gesamtkosten Nutzwert Lieferzeit Mindestmenge",
+                     "Risiken", "Annahmen", "rund 1,33", "2,72 €", "24.12.2026"):
         assert erwartet in text, erwartet
 
 

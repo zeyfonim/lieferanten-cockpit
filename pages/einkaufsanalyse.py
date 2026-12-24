@@ -84,7 +84,7 @@ gestaltung.tabelle(
     [
         Spalte("Lieferant"), Spalte("Bestellungen", True, neben=True),
         Spalte("Anteil Bestellungen", True, neben=True),
-        Spalte("Volumen", True), Spalte("Anteil Volumen", True), 
+        Spalte("Volumen", True), Spalte("Anteil Volumen", True),
         Spalte("Lieferverzug (Tage)", True, "Lieferverzug", neben=True),
         Spalte("Reklamationsquote", True, "Reklamationsquote", neben=True),
     ],
