@@ -7,7 +7,7 @@ from html import unescape
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from src import datenbank, gestaltung, oberflaeche, pflege, sicherung
+from src import datenbank, ezb, gestaltung, oberflaeche, pflege, sicherung
 from src import kalkulation as kalk
 
 
@@ -597,3 +597,56 @@ def test_bestellmenge_randfaelle():
         text = texte(seite("szenarien", **zustand))
         assert "Eingabe prüfen" in text and "Am günstigsten im Jahr" not in text
         assert "Szenarien vergleichen" in " ".join(s.value for s in seite("szenarien", **zustand).subheader)
+
+
+# ------------------------------------------------------------------ EZB-Kurs
+
+def ezb_antwort(monkeypatch, *ergebnisse):
+    """Legt fest, was die EZB der Reihe nach liefert. Rückgabe: Liste der Abrufe."""
+    abrufe, folge = [], iter(ergebnisse)
+
+    def laden():
+        abrufe.append(1)
+        ergebnis = next(folge)
+        if isinstance(ergebnis, Exception):
+            raise ergebnis
+        return ergebnis
+    monkeypatch.setattr(ezb, "laden", laden)
+    return abrufe
+
+
+def hinweise(test):
+    return " ".join(e.value for e in [*test.sidebar.caption, *test.sidebar.warning])
+
+
+@pytest.mark.parametrize("name", ["uebersicht", "vergleich", "sammelbestellung", "szenarien", "nutzwertanalyse"])
+def test_ezb_kurs_nur_auf_knopfdruck(monkeypatch, name):
+    abrufe = ezb_antwort(monkeypatch, ezb.Tageskurs(1.0695, date(2026, 12, 23)))
+    test = seite(name)
+    assert not abrufe and feld(test, "Wechselkurs (1 EUR = … USD)").value == "1,15"
+    knopf(test, "EZB-Kurs übernehmen").click().run()
+    assert feld(test, "Wechselkurs (1 EUR = … USD)").value == "1,0695"
+    assert "EZB-Kurs vom 23.12.2026" in hinweise(test) and "1 EUR = 1,0695 USD" in texte(test)
+    # Eigener Kurs: Das Datum verschwindet. Zweiter Klick: aus dem Zwischenspeicher.
+    feld(test, "Wechselkurs (1 EUR = … USD)").set_value("1,2").run()
+    assert "EZB-Kurs vom" not in hinweise(test)
+    knopf(test, "EZB-Kurs übernehmen").click().run()
+    assert "EZB-Kurs vom 23.12.2026" in hinweise(test) and len(abrufe) == 1
+
+
+def test_ezb_fehler_laesst_den_kurs_stehen(monkeypatch):
+    ezb_antwort(monkeypatch, ezb.KursFehler("weg"), ezb.Tageskurs(1.07, date(2026, 12, 23)))
+    test = seite("vergleich", wert_kurs="1,20")
+    knopf(test, "EZB-Kurs übernehmen").click().run()
+    assert not test.exception and "gerade nicht erreichbar. Der eingegebene Kurs bleibt." in hinweise(test)
+    assert feld(test, "Wechselkurs (1 EUR = … USD)").value == "1,20"
+    # Ein Fehler wird nicht gemerkt, der nächste Klick versucht es neu.
+    knopf(test, "EZB-Kurs übernehmen").click().run()
+    assert feld(test, "Wechselkurs (1 EUR = … USD)").value == "1,07"
+
+
+def test_ezb_kurs_ersetzt_auch_eine_falsche_eingabe(monkeypatch):
+    ezb_antwort(monkeypatch, ezb.Tageskurs(1.07, date(2026, 12, 23)))
+    test = seite("vergleich", wert_kurs="abc")
+    knopf(test, "EZB-Kurs übernehmen").click().run()
+    assert not test.error and "1 EUR = 1,07 USD" in texte(test)

@@ -1,10 +1,11 @@
 """Gemeinsame Bausteine der Seiten: Eingaben links, Zustand, Laden der Angebote."""
 
+import logging
 from dataclasses import dataclass
 
 import streamlit as st
 
-from src import auswertung, datenbank, diagramme, gestaltung
+from src import auswertung, datenbank, diagramme, ezb, gestaltung
 from src import format_de as f
 from src import kalkulation as kalk
 
@@ -113,6 +114,36 @@ def lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: in
         return None
 
 
+@st.cache_data(ttl="4h", show_spinner=False)
+def _ezb_kurs() -> ezb.Tageskurs:
+    """Ein Abruf gilt vier Stunden für alle Besucher. Fehler werden nicht gemerkt."""
+    return ezb.laden()
+
+
+def _ezb_uebernehmen() -> None:
+    """on_click des Knopfs: setzt den Kurs links. Bei einem Fehler bleibt der eingegebene Kurs."""
+    try:
+        tageskurs = _ezb_kurs()
+    except ezb.KursFehler:
+        logging.warning("EZB-Kurs nicht geladen", exc_info=True)
+        st.session_state["ezb_fehler"] = True
+        return
+    st.session_state["ezb_tageskurs"] = tageskurs
+    st.session_state["eingabe_kurs"] = st.session_state["wert_kurs"] = f.kurs(tageskurs.kurs)
+
+
+def _ezb_knopf(kurs: float | None) -> None:
+    """Knopf unter dem Kursfeld. Das Datum steht nur dabei, solange der EZB-Kurs auch gilt."""
+    st.button("EZB-Kurs übernehmen", on_click=_ezb_uebernehmen, width="stretch",
+              help="Offizieller Tageskurs der Europäischen Zentralbank. Sie veröffentlicht ihn an Bankarbeitstagen.")
+    tageskurs = st.session_state.get("ezb_tageskurs")
+    if st.session_state.pop("ezb_fehler", False):
+        st.warning("Der EZB-Kurs ist gerade nicht erreichbar. Der eingegebene Kurs bleibt. "
+                   "Prüfen Sie die Internetverbindung oder versuchen Sie es später noch einmal.")
+    elif tageskurs and kurs == round(tageskurs.kurs, 4):
+        st.caption(f"EZB-Kurs vom {f.datum(tageskurs.datum.isoformat())}")
+
+
 def _eingaben_anzeigen(titel: str, mit_zins: bool = False, mit_menge: bool = True) -> tuple[Eingaben, float]:
     with st.sidebar:
         menge = None
@@ -127,6 +158,7 @@ def _eingaben_anzeigen(titel: str, mit_zins: bool = False, mit_menge: bool = Tru
             help="Zum Beispiel 1,15. Ein kleinerer Wert bedeutet: Einkauf in Dollar wird teurer.",
         )
         kurs = lesen(f.zahl_lesen, kurs_text, kalk.KURS_GRENZEN, "Der Wechselkurs", 2)
+        _ezb_knopf(kurs)
         frachtfaktor = st.select_slider(
             "Frachtfaktor", [i / 10 for i in range(0, 51)],
             format_func=lambda x: f"× {f.zahl(x, 1)}", key=merken("fracht", kalk.BASIS_FRACHTFAKTOR),
