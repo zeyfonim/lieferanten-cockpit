@@ -20,6 +20,23 @@ def euro(wert: float, stellen: int = 2) -> str:
     return f"{zahl(wert, stellen)} €"
 
 
+def stellen(*gruppen) -> int:
+    """Wie viele Nachkommastellen brauchen Preise? So wenige wie möglich, mindestens 2, höchstens 4.
+
+    Zwei verschiedene Preise derselben Gruppe dürfen nicht gleich aussehen.
+    """
+    for anzahl_stellen in (2, 3):
+        if all(len({zahl(w, anzahl_stellen) for w in g}) == len({round(w, 9) for w in g})
+               for g in map(list, gruppen)):
+            return anzahl_stellen
+    return 4
+
+
+def kipppunkt(wert: float, jetzt: float) -> str:
+    """Zwei Nachkommastellen. Mehr nur, wenn der Wert sonst wie der heutige aussieht."""
+    return zahl(wert, stellen([wert, jetzt]))
+
+
 def kurs(wert: float) -> str:
     """Mindestens zwei, höchstens vier Nachkommastellen: 1.15 -> '1,15', 1.3252 -> '1,3252'"""
     ganze, stellen = zahl(wert, 4).split(",")

@@ -126,6 +126,12 @@ def test_unter_mindestmenge_keine_empfehlung(conn):
     assert kalk.bester_nutzwert(nutzwerte).kalkulation.angebot.lieferant_id == "L2"
 
 
+def test_nutzwert_nur_fuer_lieferbare(conn):
+    """Kontrollwerte vom Auftraggeber: nicht ändern."""
+    nutzwerte = kalk.nutzwertanalyse(kalkulieren(conn, "A2", menge=400), kalk.STANDARD_GEWICHTE)
+    assert {n.kalkulation.angebot.lieferant_id: round(n.gesamt, 2) for n in nutzwerte} == {"L2": 9.00, "L3": 9.57}
+
+
 def test_niemand_lieferbar(conn):
     ergebnis = kalkulieren(conn, menge=5)
     assert kalk.rangfolge(ergebnis) == []

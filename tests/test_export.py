@@ -68,7 +68,8 @@ def test_formeln_rechnen_wie_die_app(conn, tmp_path):
             assert zeile(blatt, nummer) == pytest.approx([getattr(k, feld) for k in erwartet]), feld
         assert blatt["B17"].value == kalk.rangfolge(erwartet)[0].angebot.lieferant
         blatt = ergebnis[name]["Nutzwertanalyse"]
-        assert zeile(blatt, 8) == pytest.approx([n.gesamt for n in nutzwerte])
+        punkte = {n.kalkulation.angebot.lieferant_id: pytest.approx(n.gesamt) for n in nutzwerte}
+        assert zeile(blatt, 8) == [punkte.get(k.angebot.lieferant_id, "nicht lieferbar") for k in erwartet]
         assert blatt["B11"].value == kalk.bester_nutzwert(nutzwerte).kalkulation.angebot.lieferant
 
     assert ergebnis["geaendert"]["Kalkulation"]["B14"].value == "nein"
@@ -81,7 +82,7 @@ def test_kalkulation_besteht_aus_formeln(conn):
     assert mappe.sheetnames == ["Parameter", "Kalkulation", "Nutzwertanalyse"]
     for nummer in range(3, 16):
         assert str(mappe["Kalkulation"].cell(nummer, 2).value).startswith("=")
-    for nummer in range(3, 10):
+    for nummer in range(3, 9):
         assert str(mappe["Nutzwertanalyse"].cell(nummer, 2).value).startswith("=")
 
 

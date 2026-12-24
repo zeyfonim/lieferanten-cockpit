@@ -158,8 +158,7 @@ def _blatt_kalkulation(blatt, anzahl: int):
 def _blatt_nutzwert(blatt, anzahl: int):
     _schreibe(blatt, 1, 1, "Nutzwertanalyse").font = TITEL
     letzte = get_column_letter(anzahl + 1)
-    namen = ["Lieferant", "Punkte Preis", "Punkte Lieferzeit", "Punkte Qualität", "Punkte Risiko",
-             "Nutzwert", "Nutzwert, falls lieferbar"]
+    namen = ["Lieferant", "Punkte Preis", "Punkte Lieferzeit", "Punkte Qualität", "Punkte Risiko", "Nutzwert"]
     for zeile, name in enumerate(namen, start=3):
         _schreibe(blatt, zeile, 1, name)
 
@@ -167,15 +166,20 @@ def _blatt_nutzwert(blatt, anzahl: int):
     summe = f"Parameter!$B${GEWICHT_SUMME}"
     for spalte in range(2, anzahl + 2):
         s = get_column_letter(spalte)
+
+        def wenn_lieferbar(formel: str) -> str:
+            return f'=IF(Kalkulation!{s}14="ja",{formel},"–")'
+
         formeln = [
             (3, f"=Parameter!{s}${ZEILE['name']}", None),
-            (4, f"=MIN(Kalkulation!$B$12:${letzte}$12)/Kalkulation!{s}12*{kalk.MAX_PUNKTE}", DEZIMAL),
-            (5, f"=Parameter!{s}${ZEILE['lieferzeit']}", DEZIMAL),
-            (6, f"=Parameter!{s}${ZEILE['qualitaet']}", DEZIMAL),
-            (7, f"=Parameter!{s}${ZEILE['risiko']}", DEZIMAL),
-            (8, f'=IF(ROUND({summe},6)=1,{s}4*{gewicht["preis"]}+{s}5*{gewicht["lieferzeit"]}'
-                f'+{s}6*{gewicht["qualitaet"]}+{s}7*{gewicht["risiko"]},"Gewichte prüfen")', DEZIMAL),
-            (9, f'=IF(Kalkulation!{s}14="ja",{s}8,"")', DEZIMAL),
+            # Zeile 15 enthält nur die Preise der lieferbaren Lieferanten.
+            (4, wenn_lieferbar(f"MIN(Kalkulation!$B$15:${letzte}$15)/Kalkulation!{s}12*{kalk.MAX_PUNKTE}"), DEZIMAL),
+            (5, wenn_lieferbar(f"Parameter!{s}${ZEILE['lieferzeit']}"), DEZIMAL),
+            (6, wenn_lieferbar(f"Parameter!{s}${ZEILE['qualitaet']}"), DEZIMAL),
+            (7, wenn_lieferbar(f"Parameter!{s}${ZEILE['risiko']}"), DEZIMAL),
+            (8, f'=IF(ROUND({summe},6)<>1,"Gewichte prüfen",IF(Kalkulation!{s}14="nein","nicht lieferbar",'
+                f'{s}4*{gewicht["preis"]}+{s}5*{gewicht["lieferzeit"]}'
+                f'+{s}6*{gewicht["qualitaet"]}+{s}7*{gewicht["risiko"]}))', DEZIMAL),
         ]
         for zeile, formel, zahlenformat in formeln:
             _formel(blatt, zeile, spalte, formel, zahlenformat).alignment = Alignment(horizontal="right")
@@ -184,7 +188,7 @@ def _blatt_nutzwert(blatt, anzahl: int):
         blatt.cell(8, spalte).font = Font(bold=True)
 
     _schreibe(blatt, 11, 1, "Höchster Nutzwert").font = Font(bold=True)
-    bereich = f"$B$9:${letzte}$9"
+    bereich = f"$B$8:${letzte}$8"
     _formel(blatt, 11, 2, f'=IF(COUNT({bereich})=0,"kein Ergebnis",'
                           f"INDEX($B$3:${letzte}$3,MATCH(MAX({bereich}),{bereich},0)))")
     _breiten(blatt, 32, anzahl + 1)

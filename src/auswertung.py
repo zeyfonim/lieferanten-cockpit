@@ -1,5 +1,6 @@
 """Aussagen in Sätzen: Empfehlung, Risiken und Auffälligkeiten. Alles aus den Daten berechnet."""
 
+from collections import Counter
 from dataclasses import dataclass
 
 import pandas as pd
@@ -55,7 +56,8 @@ def mindestmenge_hinweise(kalkulationen: list[kalk.Kalkulation]) -> list[str]:
     if not reihe:
         return []
     return [
-        f"{k.angebot.lieferant} wäre rechnerisch günstiger ({f.euro(k.einstandspreis)}), "
+        f"{k.angebot.lieferant} wäre rechnerisch günstiger "
+        f"({f.euro(k.einstandspreis, f.stellen([k.einstandspreis, reihe[0].einstandspreis]))}), "
         f"liefert aber erst ab {f.zahl(k.angebot.mindestmenge)} Stück."
         for k in kalkulationen
         if not k.lieferbar and k.einstandspreis < reihe[0].einstandspreis
@@ -70,10 +72,11 @@ def bereich_text(bereich: kalk.Mengenbereich) -> str:
     return f"{f.zahl(bereich.von)} bis {f.zahl(bereich.bis)}"
 
 
-def kipppunkt_text(groesse: str, darunter, darueber) -> str:
+def kipppunkt_text(groesse: str, jetzt: float, darunter, darueber) -> str:
     """groesse: 'kurs' oder 'fracht'."""
     def wert(punkt):
-        return f"{f.zahl(punkt.wert, 4)} USD je EUR" if groesse == "kurs" else f"× {f.zahl(punkt.wert, 4)}"
+        zahl = f.kipppunkt(punkt.wert, jetzt)
+        return f"rund {zahl} USD je EUR" if groesse == "kurs" else f"rund × {zahl}"
 
     teile = []
     if darunter:
@@ -92,15 +95,15 @@ def stabilitaet(kalkulationen, kurs: float, frachtfaktor: float) -> str | None:
         return None
     alle, menge = [k.angebot for k in kalkulationen], beste[0].menge
     bedingungen = []
-    for name, (darunter, darueber) in [
-        ("der Wechselkurs", kalk.kipppunkte_kurs(alle, menge, kurs, frachtfaktor)),
-        ("der Frachtfaktor", kalk.kipppunkte_fracht(alle, menge, kurs, frachtfaktor)),
+    for name, jetzt, (darunter, darueber) in [
+        ("der Wechselkurs", kurs, kalk.kipppunkte_kurs(alle, menge, kurs, frachtfaktor)),
+        ("der Frachtfaktor", frachtfaktor, kalk.kipppunkte_fracht(alle, menge, kurs, frachtfaktor)),
     ]:
-        if darunter and darueber:
-            bedingungen.append(f"{name} zwischen {f.zahl(darunter.wert, 4)} und {f.zahl(darueber.wert, 4)}")
-        elif darunter or darueber:
-            punkt = darunter or darueber
-            bedingungen.append(f"{name} {'über' if darunter else 'unter'} {f.zahl(punkt.wert, 4)}")
+        unten, oben = (p and f.kipppunkt(p.wert, jetzt) for p in (darunter, darueber))
+        if unten and oben:
+            bedingungen.append(f"{name} zwischen rund {unten} und {oben}")
+        elif unten or oben:
+            bedingungen.append(f"{name} über rund {unten}" if unten else f"{name} unter rund {oben}")
     sieger = beste[0].angebot.lieferant
     if not bedingungen:
         return f"{sieger} bleibt bei jedem sinnvollen Wechselkurs und jeder Frachthöhe am günstigsten."
@@ -129,25 +132,19 @@ def kostenaufbau_titel(kalkulationen: list[kalk.Kalkulation]) -> str:
             f"des Einstandspreises Nebenkosten")
 
 
-def artikel_ueberblick(menge: int, sieger: dict[str, list[kalk.Kalkulation]]) -> str:
-    """Wer liegt bei wie vielen Artikeln vorn? sieger: Artikelname -> günstigste Kalkulationen."""
-    mengentext = f"Bei {f.zahl(menge)} Stück"
-    fuehrend: dict[str, list[str]] = {}
-    for artikel, beste in sieger.items():
-        if len(beste) == 1:
-            fuehrend.setdefault(beste[0].angebot.lieferant, []).append(artikel)
-    if not fuehrend:
-        if any(sieger.values()):
-            return f"{mengentext} hat kein Artikel einen eindeutig günstigsten Lieferanten."
-        return f"{mengentext} kann kein Lieferant liefern."
-    if len(fuehrend) == 1 and len(sieger) > 1 and len(next(iter(fuehrend.values()))) == len(sieger):
-        return f"{mengentext} ist {next(iter(fuehrend))} bei allen {len(sieger)} Artikeln am günstigsten."
-    reihe = sorted(fuehrend.items(), key=lambda x: -len(x[1]))
-    if len(sieger) <= 4:
-        teile = [f"{lieferant} bei {_und(artikel)}" for lieferant, artikel in reihe]
-    else:
-        teile = [f"{lieferant} bei {f.anzahl(len(a), 'Artikel', 'Artikeln')}" for lieferant, a in reihe[:3]]
-    return f"{mengentext} ist am günstigsten: {_und(teile)}."
+def artikel_ueberblick(sieger: list[list[kalk.Kalkulation]]) -> str:
+    """Kurze Überschrift: Gibt es einen Lieferanten, der überall vorn liegt? Je Artikel eine Liste."""
+    if not any(sieger):
+        return "Bei dieser Menge kann kein Lieferant liefern."
+    zaehler = Counter(beste[0].angebot.lieferant for beste in sieger if len(beste) == 1)
+    if len(sieger) == 1 and zaehler:
+        return f"{next(iter(zaehler))} ist am günstigsten."
+    vorn = zaehler.most_common(2)
+    if vorn and vorn[0][1] == len(sieger):
+        return f"{vorn[0][0]} ist bei allen {len(sieger)} Artikeln am günstigsten."
+    if len(vorn) == 1 or (vorn and vorn[0][1] > vorn[1][1]):
+        return f"{vorn[0][0]} ist bei {vorn[0][1]} von {len(sieger)} Artikeln am günstigsten."
+    return "Kein Lieferant ist bei allen Artikeln am günstigsten."
 
 
 def risiken(
@@ -167,13 +164,13 @@ def risiken(
         abstand = kalk.abstand_in_prozent(sieger.einstandspreis, reihe[1].einstandspreis)
         if abstand < 0.02:
             liste.append(f"Knapper Vorsprung: nur {f.prozent(abstand)} vor {reihe[1].angebot.lieferant}.")
-    for name, groesse, punkte in [
-        ("Wechselkurs", "kurs", kalk.kipppunkte_kurs(alle, menge, kurs, frachtfaktor)),
-        ("Fracht", "fracht", kalk.kipppunkte_fracht(alle, menge, kurs, frachtfaktor)),
+    for name, groesse, jetzt, punkte in [
+        ("Wechselkurs", "kurs", kurs, kalk.kipppunkte_kurs(alle, menge, kurs, frachtfaktor)),
+        ("Fracht", "fracht", frachtfaktor, kalk.kipppunkte_fracht(alle, menge, kurs, frachtfaktor)),
     ]:
         if any(punkte):
             heute = f.kurs(kurs) if groesse == "kurs" else f"× {f.zahl(frachtfaktor, 1)}"
-            liste.append(f"{name} (jetzt {heute}): {kipppunkt_text(groesse, *punkte)}.")
+            liste.append(f"{name} (jetzt {heute}): {kipppunkt_text(groesse, jetzt, *punkte)}.")
 
     liste.append(f"Lieferzeit: {f.zahl(angebot.lieferzeit_tage)} Tage.")
     bestellungen = volumen.set_index("lieferant_id")["bestellungen"].get(angebot.lieferant_id, 0)

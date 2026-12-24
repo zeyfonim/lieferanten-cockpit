@@ -58,9 +58,10 @@ class _Seite(FPDF):
 def _tabelle(pdf: _Seite, kalkulationen: list[kalk.Kalkulation], punkte: dict[str, float]) -> None:
     spalten = [("Lieferant", 42), ("Angebot", 21), ("Einstandspreis", 25), ("Gesamtkosten", 27),
                ("Nutzwert", 17), ("Lieferzeit", 18), ("Mindestmenge", 24)]
+    stellen = f.stellen([k.einstandspreis for k in kalkulationen])
     zeilen = [
-        [k.angebot.lieferant, f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, 4),
-         f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2),
+        [k.angebot.lieferant, f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}", f.euro(k.einstandspreis, stellen),
+         f.euro(k.gesamtkosten), f.zahl(punkte[k.angebot.lieferant_id], 2) if k.lieferbar else "–",
          f"{f.zahl(k.angebot.lieferzeit_tage)} Tage", f.zahl(k.angebot.mindestmenge) + ("" if k.lieferbar else " *")]
         for k in kalkulationen
     ]
@@ -91,6 +92,7 @@ def _diagramm(pdf: _Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
         x += 3.8 + pdf.get_string_width(name) + 6
     pdf.set_y(y + 5.5)
 
+    stellen = f.stellen([k.einstandspreis for k in kalkulationen])
     for k in kalkulationen:
         y, balken = pdf.get_y(), 4.6 * pdf.groesse
         pdf.schrift(9)
@@ -104,7 +106,7 @@ def _diagramm(pdf: _Seite, kalkulationen: list[kalk.Kalkulation]) -> None:
             x += breite
         pdf.set_xy(x + 1, y)
         pdf.schrift(9, fett=True)
-        pdf.cell(wertbreite, balken, f.euro(k.einstandspreis))
+        pdf.cell(wertbreite, balken, f.euro(k.einstandspreis, stellen))
         pdf.set_xy(RAND, y + balken + 1.8 * pdf.groesse)
 
 

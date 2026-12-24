@@ -78,7 +78,7 @@ def test_pdf_inhalt(conn):
     leser, text = pdf(conn, angebote_laden(conn, "A1"))
     assert len(leser.pages) == 1
     for erwartet in ("KabelPol ist mit 2,47 € je Stück am günstigsten", "176,00 €", "größte Länge", "Stück",
-                     "Risiken", "Annahmen", "1,3252", "2,7211 €", "24.12.2026"):
+                     "Risiken", "Annahmen", "rund 1,33", "2,72 €", "24.12.2026"):
         assert erwartet in text, erwartet
 
 

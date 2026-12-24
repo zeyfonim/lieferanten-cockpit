@@ -12,6 +12,15 @@ def test_anzeige():
     assert f.monat("2026-03") == "Mär 2026"
 
 
+def test_stellen_nur_wenn_noetig():
+    assert f.stellen([2.4700, 2.6460, 2.7211]) == 2
+    assert f.stellen([9.0537, 9.0522]) == 3
+    assert f.stellen([1.00001, 1.00002]) == 4
+    assert f.stellen([2.47, 2.47]) == 2  # gleiche Preise dürfen gleich aussehen
+    assert f.kipppunkt(1.3252, 1.15) == "1,33"
+    assert f.kipppunkt(1.3252, 1.33) == "1,325"
+
+
 def test_vorzeichen():
     assert f.mit_vorzeichen(0.25, f.euro) == "+0,25 €"
     assert f.mit_vorzeichen(-0.25, f.euro) == "-0,25 €"

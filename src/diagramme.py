@@ -76,12 +76,13 @@ def kostenaufbau(kalkulationen: list[kalk.Kalkulation]) -> go.Figure:
         fig.add_bar(
             y=ids, x=werte, name=baustein, orientation="h",
             marker=dict(color=farbe, line=dict(color="white", width=2)),
-            customdata=[[f.euro(w, 4), n] for w, n in zip(werte, namen)],
+            customdata=[[f.euro(w), n] for w, n in zip(werte, namen)],
             hovertemplate="%{customdata[1]}<br>" + baustein + ": %{customdata[0]}<extra></extra>",
         )
+    stellen = f.stellen([k.einstandspreis for k in kalkulationen])
     for k in kalkulationen:
         fig.add_annotation(
-            y=k.angebot.lieferant_id, x=k.einstandspreis, text=f"<b>{f.euro(k.einstandspreis)}</b>",
+            y=k.angebot.lieferant_id, x=k.einstandspreis, text=f"<b>{f.euro(k.einstandspreis, stellen)}</b>",
             showarrow=False, xanchor="left", xshift=6,
         )
     hoechster = max(k.einstandspreis for k in kalkulationen)
@@ -126,7 +127,7 @@ def preis_nach_menge(
                 x=mengen, y=[preis(a, m) for m in mengen], mode="lines", name=kurz(a.lieferant),
                 legendgroup=a.lieferant_id, showlegend=strich == "solid" or grenze >= bis,
                 line=dict(color=farben[a.lieferant_id], width=2, dash=strich),
-                customdata=[[f.zahl(m), f.euro(preis(a, m), 4)] for m in mengen],
+                customdata=[[f.zahl(m), f.euro(preis(a, m))] for m in mengen],
                 hovertemplate=f"{a.lieferant}<br>%{{customdata[0]}} Stück: %{{customdata[1]}}"
                               + (" (unter Mindestmenge)" if strich == "dot" else "")
                               + "<extra></extra>",

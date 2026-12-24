@@ -28,7 +28,7 @@ if not artikel:
 # ------------------------------------------------------------------- Antwort
 kalkulationen = {i: oberflaeche.kalkulieren(angebote[i], werte) for i in artikel}
 guenstigste = {i: kalk.guenstigste(k) for i, k in kalkulationen.items()}
-gestaltung.antwort(auswertung.artikel_ueberblick(werte.menge, {artikel[i]: g for i, g in guenstigste.items()}))
+gestaltung.antwort(auswertung.artikel_ueberblick(list(guenstigste.values())))
 
 if not bestellungen.empty:
     gestaltung.kennzahlen([
@@ -59,7 +59,7 @@ for i, name in artikel.items():
     if kalk.gewichte_gueltig(gewichte):
         bester = kalk.bester_nutzwert(kalk.nutzwertanalyse(kalkulationen[i], gewichte))
         nutzwert = f"{bester.kalkulation.angebot.lieferant} ({f.zahl(bester.gesamt, 2)})"
-    zeilen.append([name, auswertung.namen(k.angebot for k in beste), f.euro(beste[0].einstandspreis, 4),
+    zeilen.append([name, auswertung.namen(k.angebot for k in beste), f.euro(beste[0].einstandspreis),
                    vorsprung, nutzwert])
     marken.append(farben[beste[0].angebot.lieferant_id])
 

@@ -30,14 +30,15 @@ if not kalk.gewichte_gueltig(gewichte):
 
 # ------------------------------------------------------------------ Ergebnis
 kalkulationen = szenario.kalkulationen()
-nutzwerte = sorted(kalk.nutzwertanalyse(kalkulationen, gewichte), key=lambda n: (not n.kalkulation.lieferbar, -n.gesamt))
+nutzwerte = sorted(kalk.nutzwertanalyse(kalkulationen, gewichte), key=lambda n: -n.gesamt)
+nicht_lieferbar = [k for k in kalkulationen if not k.lieferbar]
 bester = kalk.bester_nutzwert(nutzwerte)
 
 with ergebnis:
     if bester is None:
         oberflaeche.keiner_liefert(szenario.angebote)
     else:
-        gleichauf = [n for n in nutzwerte if n.kalkulation.lieferbar and kalk.gleich(n.gesamt, bester.gesamt)]
+        gleichauf = [n for n in nutzwerte if kalk.gleich(n.gesamt, bester.gesamt)]
         name = " und ".join(n.kalkulation.angebot.lieferant for n in gleichauf)
         punkte = f.zahl(bester.gesamt, 2)
         guenstigster = kalk.guenstigste(kalkulationen)[0].angebot
@@ -54,15 +55,22 @@ gestaltung.abschnitt("Punkte je Kriterium")
 gestaltung.tabelle(
     [Spalte("Lieferant")]
     + [Spalte(f"{oberflaeche.KRITERIEN[k]} ({prozente[k]} %)", True) for k in kalk.STANDARD_GEWICHTE]
-    + [Spalte("Nutzwert", True, "Nutzwert"), Spalte("Lieferbar")],
+    + [Spalte("Nutzwert", True, "Nutzwert")],
     [
         [n.kalkulation.angebot.lieferant] + [f.zahl(n.punkte[k], 2) for k in kalk.STANDARD_GEWICHTE]
-        + [f.zahl(n.gesamt, 2), oberflaeche.lieferbar_text(n.kalkulation)]
+        + [f.zahl(n.gesamt, 2)]
         for n in nutzwerte
+    ] + [
+        [k.angebot.lieferant] + ["–"] * len(kalk.STANDARD_GEWICHTE) + ["nicht lieferbar"] for k in nicht_lieferbar
     ],
-    farben=[szenario.farben[n.kalkulation.angebot.lieferant_id] for n in nutzwerte],
+    farben=[szenario.farben[k.angebot.lieferant_id] for k in [n.kalkulation for n in nutzwerte] + nicht_lieferbar],
     wichtig=0 if bester else None,
 )
+if not nutzwerte:
+    st.stop()
+if nicht_lieferbar:
+    st.caption(" ".join(f"{k.angebot.lieferant} liefert erst ab {f.zahl(k.angebot.mindestmenge)} Stück."
+                        for k in nicht_lieferbar))
 st.plotly_chart(
     diagramme.balken_je_lieferant(
         ids=[n.kalkulation.angebot.lieferant_id for n in nutzwerte],
@@ -77,9 +85,10 @@ st.plotly_chart(
 with st.expander("So entstehen die Punkte"):
     gestaltung.liste([
         "Jedes Kriterium bekommt 0 bis 10 Punkte.",
-        "Preis: niedrigster Einstandspreis geteilt durch den Einstandspreis des Lieferanten, mal 10.",
+        "Preis: niedrigster Einstandspreis aller lieferbaren Lieferanten geteilt durch den Einstandspreis des Lieferanten, mal 10.",
         "Lieferzeit, Qualität und Risiko stehen in den Stammdaten des Lieferanten. "
         "Mehr Punkte beim Risiko bedeuten weniger Risiko.",
         "Nutzwert: Summe aus Punkte mal Gewicht.",
+        "Wer die Menge nicht liefern kann, bekommt keine Punkte.",
     ])
 gestaltung.begriffe("Nutzwert", "Einstandspreis", "Mindestmenge")

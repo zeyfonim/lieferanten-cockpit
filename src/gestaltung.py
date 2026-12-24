@@ -100,6 +100,16 @@ class Spalte:
     begriff: str | None = None
 
 
+@dataclass(frozen=True)
+class Zelle:
+    """Tabellenzelle mit einem Hinweis, der beim Zeigen erscheint."""
+    text: str
+    hinweis: str
+
+    def __str__(self) -> str:
+        return self.text
+
+
 def einrichten() -> None:
     st.html(CSS)
 
@@ -147,6 +157,8 @@ def tabelle(
         zellen = []
         for i, (s, wert) in enumerate(zip(spalten, zeile, strict=True)):
             inhalt = escape(str(wert))
+            if isinstance(wert, Zelle):
+                inhalt = f'<abbr title="{escape(wert.hinweis)}">{inhalt}</abbr>'
             if farben and i == farbspalte:
                 punkt = f'<span class="lc-punkt" style="background:{farben[nummer]}"></span>'
                 inhalt = f'<div class="lc-marke">{punkt}<span>{inhalt}</span></div>'

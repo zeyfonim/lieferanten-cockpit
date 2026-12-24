@@ -56,7 +56,8 @@ def test_navigation_startet():
 
 def test_uebersicht():
     text = texte(seite("uebersicht"))
-    assert "KabelPol bei USB-C-Kabel 2 m" in text
+    assert "Kein Lieferant ist bei allen Artikeln am günstigsten." in text
+    assert "USB-C-Kabel 2 m KabelPol 2,47 €" in text
     assert "426.746 €" in text and "120" in text
     assert "69 % des Einkaufsvolumens, aber nur für 26 % der Bestellungen" in text
 
@@ -170,8 +171,11 @@ def test_viele_lieferanten_und_sonderzeichen():
 # ------------------------------------------------------------------ Szenarien
 
 def test_szenarien_antwort():
-    text = texte(seite("szenarien"))
-    assert "Wechselkurs unter 1,3252 und der Frachtfaktor über 0,5610" in text
+    test = seite("szenarien")
+    text = texte(test)
+    assert "Wechselkurs unter rund 1,33 und der Frachtfaktor über rund 0,56" in text
+    html = " ".join(e.proto.body for e in test.get("html"))
+    assert "Genauer Wert: 1,3252" in html and "Genauer Wert: 0,5610" in html
     assert "10 bis 405 Nordkabel GmbH 406 bis 1.723 KabelPol ab 1.724 Shenzhen Connect" in text
 
 
@@ -224,6 +228,12 @@ def test_break_even_text(ergebnis, text):
 
 def test_nutzwertanalyse():
     assert "Nordkabel GmbH hat mit 9,37 von 10 Punkten" in texte(seite("nutzwertanalyse"))
+
+
+def test_nutzwertanalyse_ohne_punkte_unter_mindestmenge():
+    text = texte(seite("nutzwertanalyse", wert_artikel="A2", wert_menge="400"))
+    assert "Shenzhen Connect – – – – nicht lieferbar" in text and "9,57" in text
+    assert "kann kein Lieferant liefern" in texte(seite("nutzwertanalyse", wert_menge="5"))
 
 
 def test_nutzwertanalyse_zeigt_fehler_statt_ergebnis():

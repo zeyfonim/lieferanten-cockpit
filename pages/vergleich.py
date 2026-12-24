@@ -16,7 +16,8 @@ with datenbank.verbindung() as conn:
 
 kalkulationen = szenario.kalkulationen()
 gewichte = oberflaeche.aktuelle_gewichte()
-nutzwerte = kalk.nutzwertanalyse(kalkulationen, gewichte) if kalk.gewichte_gueltig(gewichte) else []
+gewichte_ok = kalk.gewichte_gueltig(gewichte)
+nutzwerte = kalk.nutzwertanalyse(kalkulationen, gewichte) if gewichte_ok else []
 reihe = kalk.rangfolge(kalkulationen)
 
 # ---------------------------------------------------------------- Empfehlung
@@ -28,13 +29,14 @@ if reihe:
     )
 else:
     oberflaeche.keiner_liefert(szenario.angebote)
-if not nutzwerte:
+if not gewichte_ok:
     st.warning("Kein Nutzwert: Die Gewichte auf der Seite Nutzwertanalyse ergeben nicht 100 %.")
 
 # ------------------------------------------------------------------- Tabelle
 punkte = {n.kalkulation.angebot.lieferant_id: f.zahl(n.gesamt, 2) for n in nutzwerte}
 # Lieferbare zuerst, vom günstigsten zum teuersten, danach die nicht lieferbaren
 sortiert = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
+stellen = f.stellen([k.einstandspreis for k in sortiert])
 gestaltung.tabelle(
     [
         Spalte("Lieferant"), Spalte("Angebot", True), Spalte("Einstandspreis", True, "Einstandspreis"),
@@ -45,7 +47,7 @@ gestaltung.tabelle(
         [
             k.angebot.lieferant + ("" if k.lieferbar else " (nicht lieferbar)"),
             f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}",
-            f.euro(k.einstandspreis, 4), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
+            f.euro(k.einstandspreis, stellen), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
             f.zahl(k.angebot.lieferzeit_tage), f.zahl(k.angebot.mindestmenge),
         ]
         for k in sortiert
@@ -109,8 +111,8 @@ with st.expander("Rechenweg Schritt für Schritt"):
     gestaltung.tabelle(
         [Spalte("Schritt"), Spalte("Formel")] + [Spalte(k.angebot.lieferant, True) for k in kalkulationen],
         [
-            [schritt, formel] + [f.euro(getattr(k, feld), stellen) for k in kalkulationen]
-            for schritt, formel, feld, stellen in schritte
+            [schritt, formel] + [f.euro(getattr(k, feld), genauigkeit) for k in kalkulationen]
+            for schritt, formel, feld, genauigkeit in schritte
         ],
         wichtig=8,
     )

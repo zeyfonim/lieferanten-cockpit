@@ -347,15 +347,19 @@ def gewichte_gueltig(gewichte: dict[str, float]) -> bool:
 def nutzwertanalyse(
     kalkulationen: list[Kalkulation], gewichte: dict[str, float]
 ) -> list[Nutzwert]:
-    """Bewertet jeden Lieferanten mit 0 bis 10 Punkten, Reihenfolge wie in der Eingabe."""
+    """Bewertet jeden lieferbaren Lieferanten mit 0 bis 10 Punkten, Reihenfolge wie in der Eingabe.
+
+    Wer die Menge nicht liefern kann, bekommt keine Punkte und ist auch kein Maßstab für den Preis.
+    """
     if not gewichte_gueltig(gewichte):
         raise ValueError("Die Summe der Gewichte muss 100 % ergeben.")
-    if not kalkulationen:
+    lieferbare = [k for k in kalkulationen if k.lieferbar]
+    if not lieferbare:
         return []
 
-    bester_preis = min(k.einstandspreis for k in kalkulationen)
+    bester_preis = min(k.einstandspreis for k in lieferbare)
     ergebnisse = []
-    for k in kalkulationen:
+    for k in lieferbare:
         punkte = {
             "preis": bester_preis / k.einstandspreis * MAX_PUNKTE,
             "lieferzeit": k.angebot.punkte_lieferzeit,
@@ -368,6 +372,5 @@ def nutzwertanalyse(
 
 
 def bester_nutzwert(nutzwerte: list[Nutzwert]) -> Nutzwert | None:
-    """Höchster Nutzwert unter den lieferbaren Lieferanten."""
-    lieferbar = [n for n in nutzwerte if n.kalkulation.lieferbar]
-    return max(lieferbar, key=lambda n: n.gesamt) if lieferbar else None
+    """Höchster Nutzwert. None, wenn niemand liefern kann."""
+    return max(nutzwerte, key=lambda n: n.gesamt, default=None)

@@ -5,7 +5,7 @@ import streamlit as st
 from src import auswertung, datenbank, diagramme, gestaltung, oberflaeche, pflege
 from src import format_de as f
 from src import kalkulation as kalk
-from src.gestaltung import Spalte
+from src.gestaltung import Spalte, Zelle
 
 with datenbank.verbindung() as conn:
     szenario = oberflaeche.szenario_waehlen(conn, "Szenarien")
@@ -51,22 +51,23 @@ st.caption(
 # --------------------------------------------------------------- Kipppunkte
 gestaltung.abschnitt("Ab wann kippt die Empfehlung?")
 kipppunkte = [
-    ("Wechselkurs (USD je EUR)", f.kurs(kurs), kalk.kipppunkte_kurs(szenario.angebote, szenario.menge, kurs, fracht)),
-    ("Frachtfaktor", f.zahl(fracht, 1), kalk.kipppunkte_fracht(szenario.angebote, szenario.menge, kurs, fracht)),
+    ("Wechselkurs (USD je EUR)", kurs, f.kurs(kurs), kalk.kipppunkte_kurs(szenario.angebote, szenario.menge, kurs, fracht)),
+    ("Frachtfaktor", fracht, f.zahl(fracht, 1), kalk.kipppunkte_fracht(szenario.angebote, szenario.menge, kurs, fracht)),
 ]
 
 
-def kipppunkt(punkt: kalk.Kipppunkt | None, richtung: str) -> str:
+def kipppunkt(punkt: kalk.Kipppunkt | None, richtung: str, jetzt: float) -> str | Zelle:
     if punkt is None:
         return "kein Wechsel"
-    return f"{richtung} {f.zahl(punkt.wert, 4)}: {punkt.neuer_sieger.lieferant}"
+    return Zelle(f"{richtung} {f.kipppunkt(punkt.wert, jetzt)}: {punkt.neuer_sieger.lieferant}",
+                 f"Genauer Wert: {f.zahl(punkt.wert, 4)}")
 
 
 gestaltung.tabelle(
     [Spalte("Größe"), Spalte("Jetzt", ist_zahl=True), Spalte("Wenn sie sinkt"), Spalte("Wenn sie steigt")],
     [
-        [name, heute, kipppunkt(darunter, "unter"), kipppunkt(darueber, "über")]
-        for name, heute, (darunter, darueber) in kipppunkte
+        [name, heute, kipppunkt(darunter, "unter", jetzt), kipppunkt(darueber, "über", jetzt)]
+        for name, jetzt, heute, (darunter, darueber) in kipppunkte
     ],
 )
 st.caption(
@@ -117,10 +118,12 @@ else:
         beste = [kalk.guenstigste(e) for e in ergebnisse]
         lieferanten = {k.angebot.lieferant_id: k.angebot.lieferant for e in ergebnisse for k in e}
 
+        stellen = f.stellen(*([k.einstandspreis for k in e] for e in ergebnisse))
+
         def preis(ergebnis: list[kalk.Kalkulation], lieferant_id: str) -> str:
             for k in ergebnis:
                 if k.angebot.lieferant_id == lieferant_id:
-                    return f.euro(k.einstandspreis, 4) if k.lieferbar else "nicht lieferbar"
+                    return f.euro(k.einstandspreis, stellen) if k.lieferbar else "nicht lieferbar"
             return "kein Angebot"
 
         gestaltung.tabelle(
@@ -185,13 +188,14 @@ with st.expander("Vergleich mit dem Basisszenario"):
         alt, neu = (auswertung.namen(k.angebot for k in x) for x in (vorher, nachher))
         st.write(f"Der günstigste Lieferant bleibt {neu}." if alt == neu
                  else f"Der günstigste Lieferant wechselt von {alt} zu {neu}.")
+    stellen = f.stellen(*([alt.einstandspreis, neu.einstandspreis] for alt, neu in zip(basis, kalkulationen)))
     gestaltung.tabelle(
         [Spalte("Lieferant"), Spalte("Preis Basis", True, "Einstandspreis"),
          Spalte("Preis jetzt", True, "Einstandspreis"), Spalte("Änderung", True), Spalte("Änderung in %", True),
          Spalte("Lieferbar")],
         [
-            [neu.angebot.lieferant, f.euro(alt.einstandspreis, 4), f.euro(neu.einstandspreis, 4),
-             f.mit_vorzeichen(neu.einstandspreis - alt.einstandspreis, f.euro, 4),
+            [neu.angebot.lieferant, f.euro(alt.einstandspreis, stellen), f.euro(neu.einstandspreis, stellen),
+             f.mit_vorzeichen(neu.einstandspreis - alt.einstandspreis, f.euro, stellen),
              f.mit_vorzeichen(neu.einstandspreis / alt.einstandspreis - 1, f.prozent),
              oberflaeche.lieferbar_text(neu)]
             for alt, neu in zip(basis, kalkulationen)
