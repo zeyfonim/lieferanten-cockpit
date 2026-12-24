@@ -4,7 +4,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 
 ## Daten
 
-- Die Demodaten kommen aus `Lieferantenvergleich_Uebung.xlsx`, Blätter Lieferanten, Artikel, Angebote und Bestellungen. Die übrigen Blätter werden ignoriert, die Datei wird nur gelesen. Die Spaltennamen sind in `SPALTEN` in `src/demodaten.py` zugeordnet.
+- Die Demodaten kommen aus `data/demodaten.xlsx`, Blätter Lieferanten, Artikel, Angebote und Bestellungen. Die Datei wird nur gelesen. Die Spaltennamen sind in `SPALTEN` in `src/demodaten.py` zugeordnet.
 - In der erfundenen Historie hat Shenzhen Connect mehr Verzug und Reklamationen. Das ist eine Annahme der Demodaten, keine Erkenntnis.
 - IDs sind Text (`L1`, `A1`, `AN01`, `B001`). Skonto und Zollsatz sind Anteile (0,02 = 2 %).
 - Die Tabellen sind `STRICT`, damit SQLite Datentypen wirklich prüft.

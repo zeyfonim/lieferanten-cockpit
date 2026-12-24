@@ -1,4 +1,4 @@
-"""Demodaten aus Lieferantenvergleich_Uebung.xlsx: alle Lieferanten, Preise und Zollsätze sind erfunden.
+"""Demodaten aus data/demodaten.xlsx: alle Lieferanten, Preise und Zollsätze sind erfunden.
 
 Gelesen werden nur die vier Blätter aus SPALTEN. Die Datei wird nie verändert.
 """
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import openpyxl
 
-DATEI = Path(__file__).resolve().parent.parent / "Lieferantenvergleich_Uebung.xlsx"
+DATEI = Path(__file__).resolve().parent.parent / "data" / "demodaten.xlsx"
 
 # Einzige Stelle, an der Excel und Datenbank zugeordnet werden:
 # Tabelle -> (Blatt, {Spalte in Excel: Spalte in der Datenbank})
