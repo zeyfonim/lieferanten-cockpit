@@ -29,8 +29,8 @@ Die App beantwortet fünf Fragen:
 |---|---|
 | Übersicht | Kurze Einführung mit Beispiel, mögliche Einsparung, Kennzahlen des Einkaufs, bester Lieferant je Artikel, Auffälligkeiten in den Bestellungen |
 | Vergleich | Eine Antwort: „Klare Empfehlung“ oder „Abwägung nötig“ nach Preis, Risiko und Nutzwert. Kostenaufbau, Rechenweg, Entscheidungsvorlage als PDF, Bericht als Excel |
-| Sammelbestellung | Beste Verteilung mehrerer Artikel auf die Lieferanten, verglichen mit „alles bei einem“ und „jeder Artikel einzeln“. Bericht als PDF und Excel |
-| Szenarien | Günstigster Lieferant je Mengenbereich mit Staffelpreisen, Hinweis „Mehr bestellen lohnt sich“, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, optimale Bestellmenge mit Lager- und Bestellkosten, Szenarien speichern und bis zu drei vergleichen |
+| Sammelbestellung | Beste Verteilung mehrerer Artikel auf die Lieferanten, verglichen mit „alles bei einem“ und „jeder Artikel einzeln“, dazu Lieferzeit, Verzug und Reklamationen der empfohlenen Lieferanten. Bericht als PDF und Excel |
+| Szenarien | Günstigster Lieferant je Mengenbereich mit Staffelpreisen, Hinweis „Mehr bestellen lohnt sich“, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, optimale Bestellmenge mit Lager- und Bestellkosten, Reichweite und Grenze für den Vorrat, Szenarien speichern und bis zu drei vergleichen |
 | Nutzwertanalyse | Preis, Lieferzeit, Qualität und Risiko mit eigenen Gewichten, Vorschlag für die Qualitätspunkte aus der Bestellhistorie |
 | Einkaufsanalyse | Volumen, Anteile, Lieferverzug und Reklamationen mit Filtern nach Zeitraum, Lieferant und Artikel, jeweils mit SQL |
 | Daten | Lieferanten, Artikel, Angebote, Staffelpreise und Bestellungen suchen, anlegen, ändern und löschen, Excel oder CSV importieren, alles sichern und wiederherstellen |
@@ -51,7 +51,7 @@ Bilder aller Seiten in zwei Breiten liegen in [docs/bilder](docs/bilder).
 
 Voraussetzung: Python 3.12 oder neuer.
 
-**Mac:** `start.command` doppelt anklicken. Beim ersten Start werden die Pakete installiert, dafür ist Internet nötig. Blockiert macOS eine heruntergeladene Datei, hilft Rechtsklick und „Öffnen“.
+**Mac:** `start.command` doppelt anklicken. Beim ersten Start werden die Pakete installiert, dafür ist Internet nötig. Blockiert macOS die heruntergeladene Datei, einmal doppelt anklicken, die Meldung schließen und dann unter Systemeinstellungen > Datenschutz & Sicherheit ganz unten „Dennoch öffnen“ wählen.
 
 **Terminal:** Die Befehle werden im Projektordner ausgeführt.
 
@@ -122,19 +122,20 @@ Formular ──> pflege.py ─────┘  (schema.sql)                     
 | `sql/schema.sql`, `sql/abfragen/` | Tabellen und Abfragen, eine Geschäftsfrage pro Datei |
 | `tests/` | Kontrollwerte, SQL, Import, Export, Seiten |
 
-Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, requests, SQLite ohne ORM, pytest. Die Schrift Source Sans im PDF steht unter der SIL Open Font License (`assets/schriften/LICENSE.txt`).
+Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, requests, SQLite ohne ORM, pytest, ruff. Schriften im PDF: Source Sans unter der SIL Open Font License (`assets/schriften/LICENSE.txt`), für chinesische, japanische und koreanische Zeichen Droid Sans Fallback unter der Apache License 2.0 (`assets/schriften/LICENSE-DroidSansFallback.txt`).
 
 ## Einschränkungen
 
 - Die Zollsätze sind erfunden. Echte Sätze hängen von der Zolltarifnummer und dem Ursprungsland ab.
 - Skonto ist vereinfacht: Es wird immer gezogen und mindert auch den Zollwert.
 - Der EZB-Kurs ist ein Referenzkurs. Die Bank rechnet beim Bezahlen mit einem etwas anderen Kurs.
-- Sammelbestellung: Es werden höchstens 200.000 Verteilungen geprüft. Bei mehr bittet die App um eine kürzere Liste, statt eine Näherung zu zeigen. Ein Artikel kommt immer komplett von einem Lieferanten, Lieferzeit und Risiko zählen dabei nicht.
+- Sammelbestellung: Es werden höchstens 200.000 Verteilungen geprüft. Bei mehr bittet die App um eine kürzere Liste, statt eine Näherung zu zeigen. Ein Artikel kommt immer komplett von einem Lieferanten, Lieferzeit und Zuverlässigkeit werden gezeigt, zählen bei der Verteilung aber nicht.
 - Optimale Bestellmenge: gerechnet mit gleichmäßigem Verbrauch und gleichen Preisen im ganzen Jahr, ohne Lagerplatz, Haltbarkeit und Mengenvorteile durch Sammelbestellungen.
 - Angebote gibt es nur in EUR und USD. Ein Staffelpreis gilt immer für die ganze Bestellung, nicht nur für die Stücke ab der Stufe.
 - Kipppunkte gelten, wenn sich nur eine Größe ändert. Geprüft wird der Kurs von 0,1 bis 10 und der Frachtfaktor von 0 bis 5.
 - Die mögliche Einsparung rechnet alte Bestellungen mit heutigen Angeboten. Sie ist ein Hinweis, keine Abrechnung.
 - Der risikobereinigte Preis ist ein Richtwert: Eine Reklamation zählt wie der volle Verlust des Stücks, Verzug fließt nicht ein.
+- Schriften wie Arabisch oder Thai und Emojis kann das PDF nicht darstellen. Dort steht für jedes Zeichen ☐.
 - Das PDF zeigt höchstens sechs Lieferanten, ein Diagramm höchstens acht. Die Tabellen zeigen alle.
 - Die Einfuhrumsatzsteuer ist vereinfacht als 19 % der Gesamtkosten berechnet und setzt Vorsteuerabzug voraus.
 - Lagerkosten zählen nur bei der optimalen Bestellmenge. Reklamationen und Zinsen während der Lieferzeit stehen nur im risikobereinigten Preis, nicht im Einstandspreis.

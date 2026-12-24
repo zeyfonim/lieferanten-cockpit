@@ -77,6 +77,17 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - **EZB-Kurs:** Abruf nur auf Klick, danach vier Stunden Zwischenspeicher für alle Besucher. Fehler werden nicht gespeichert, der nächste Klick versucht es neu. Das Datum verschwindet, sobald jemand einen anderen Kurs eintippt.
 - **Einführung:** Das Beispiel wird in den Daten gesucht, nicht fest in den Text geschrieben. Mit eigenen Daten erscheint so ein eigenes Beispiel oder eine allgemeine Erklärung. Die Knöpfe stellen 1.000 Stück, Kurs 1,15 und Frachtfaktor 1,0 ein, damit Text und Seite zusammenpassen.
 
+## Version 4.1
+
+- **Zweite Schrift im PDF:** Droid Sans Fallback hat mit 3,4 MB alle üblichen chinesischen, japanischen und koreanischen Zeichen, Noto Sans CJK wäre um ein Mehrfaches größer. Sie wird nur geladen, wenn ein Zeichen fehlt, und das PDF enthält nur die benutzten Zeichen. Einen fetten Schnitt gibt es nicht.
+- **Ersatzzeichen:** Fehlt ein Zeichen auch dort, steht ☐. Unsichtbare Steuerzeichen fallen weiter weg.
+- **Fehler in fpdf2 2.9.0:** Beginnt eine Zelle in der zweiten Schrift, druckt die Bibliothek daneben falsche Ziffern. `_schrift_eintragen()` umgeht das, ein Test prüft es auch nach einem Seitenumbruch.
+- **Höchstens Vorrat:** Erlaubt sind 0,1 bis 12 Monate, weil eine Bestellung nie größer ist als der Jahresbedarf. Das Diagramm zeigt die Kurve trotzdem ganz, mit einer Linie an der Grenze.
+- **Hinweis ab 6 Monaten Reichweite:** Er ändert die Empfehlung nicht. Lagerplatz und Veralten lassen sich nicht seriös in Euro schätzen.
+- **Verzug und Reklamationen in der Sammelbestellung** zählen über alle Bestellungen beim Lieferanten, wie beim risikobereinigten Preis. Sie stehen nur zur Information da.
+- **ruff:** Drei Regeln sind aus, die Gründe stehen in `ruff.toml`.
+- **pip-audit am 25.12.2026:** ein Fund, Pillow 13.0.0 (CVE-2026-137940), noch ohne korrigierte Version. Betroffen ist nur die Funktion `ImageMath`. Weder die App noch Streamlit oder fpdf2 benutzen sie.
+
 ## Betrieb
 
 - `start.command` merkt sich die installierte `requirements.txt` in `.venv` und installiert nur bei Änderungen neu.
