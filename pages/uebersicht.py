@@ -2,7 +2,7 @@
 
 import streamlit as st
 
-from src import auswertung, datenbank, gestaltung, oberflaeche
+from src import auswertung, datenbank, demo, gestaltung, oberflaeche
 from src import format_de as f
 from src import kalkulation as kalk
 from src.gestaltung import Spalte
@@ -24,6 +24,44 @@ if not artikel:
     gestaltung.leer("Noch keine Daten vorhanden", "Legen Sie auf der Seite „Daten“ Lieferanten, Artikel und "
                                                   "Angebote an oder laden Sie dort die Demodaten.")
     st.stop()
+
+# --------------------------------------------------------------- Einführung
+
+def beispiel_einstellen(artikel_id: str) -> None:
+    """on_click der drei Knöpfe: stellt das Basisszenario ein, damit die Zahlen zum Text passen."""
+    oberflaeche.szenario_uebernehmen(artikel_id, kalk.BASIS_MENGE, kalk.BASIS_KURS, kalk.BASIS_FRACHTFAKTOR)
+    auswahl = list(artikel)[:3]
+    oberflaeche.zustand_setzen("sammel_artikel", auswahl)
+    for i in auswahl:
+        oberflaeche.zustand_setzen(f"sammel_menge_{i}", str(kalk.BASIS_MENGE))
+
+
+# In der Demo ist die Einführung zuerst offen. Danach bleibt sie, wie der Nutzer sie verlässt.
+offen = oberflaeche.merken("einfuehrung", demo.aktiv())
+with st.expander("Kurze Einführung in drei Schritten", key=offen, on_change="rerun"):
+    falle = kalk.preisfalle(angebote, kalk.BASIS_MENGE, kalk.BASIS_KURS, kalk.BASIS_FRACHTFAKTOR)
+    beispiel = falle[0] if falle else next((i for i in artikel if angebote[i]), next(iter(artikel)))
+    schritte = [
+        ("1. Der Angebotspreis täuscht",
+         auswertung.preisfalle_text(artikel[beispiel], falle[1], falle[2]) if falle else
+         "Erst mit Fracht, Zoll, Skonto und Abwicklung zeigt sich, welcher Lieferant wirklich am günstigsten ist.",
+         "Im Vergleich ansehen", "pages/vergleich.py"),
+        ("2. Ab wann ändert sich das?",
+         "Fixkosten verteilen sich bei großen Bestellungen auf mehr Stücke. „Szenarien“ zeigt, bei welcher Menge, "
+         "welchem Dollarkurs und welcher Fracht ein anderer Lieferant günstiger wird.",
+         "Szenarien ansehen", "pages/szenarien.py"),
+        ("3. Mehrere Artikel zusammen bestellen",
+         "Importfracht und Abwicklung fallen je Lieferant nur einmal an. „Sammelbestellung“ findet die günstigste "
+         "Verteilung auf die Lieferanten.",
+         "Sammelbestellung ansehen", "pages/sammelbestellung.py"),
+    ]
+    for spalte, (titel, text, knopf, ziel) in zip(st.columns(3), schritte):
+        with spalte:
+            gestaltung.schritt(titel, text)
+            if st.button(knopf, on_click=beispiel_einstellen, args=(beispiel,), width="stretch"):
+                st.switch_page(ziel)
+    st.caption(f"Die Knöpfe stellen links das Beispiel ein: {f.zahl(kalk.BASIS_MENGE)} Stück, "
+               f"Kurs {f.kurs(kalk.BASIS_KURS)}, Frachtfaktor {f.zahl(kalk.BASIS_FRACHTFAKTOR, 1)}.")
 
 # ------------------------------------------------------------------- Antwort
 kalkulationen = {i: oberflaeche.kalkulieren(angebote[i], werte) for i in artikel}

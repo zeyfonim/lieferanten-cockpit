@@ -232,6 +232,25 @@ def abstand_in_prozent(guenstiger: float, teurer: float) -> float:
     return (teurer - guenstiger) / teurer
 
 
+def preisfalle(angebote: dict[str, list[Angebot]], menge: int, kurs: float, frachtfaktor: float
+               ) -> tuple[str, list[Kalkulation], Kalkulation] | None:
+    """Sucht einen Artikel, bei dem der niedrigste Angebotspreis nicht der günstigste Einkauf ist.
+
+    Rückgabe: (artikel_id, Rangfolge nach Einstandspreis, Kalkulation mit dem niedrigsten Angebotspreis).
+    Vorrang hat ein Angebot, das am Ende sogar am teuersten ist, danach der größte Abstand.
+    """
+    faelle = []
+    for artikel_id, liste in angebote.items():
+        reihe = rangfolge([kalkuliere(a, menge, kurs, frachtfaktor) for a in liste])
+        if not reihe:
+            continue
+        billigste = min(reihe, key=lambda k: k.preis_eur)
+        if not gleich(billigste.einstandspreis, reihe[0].einstandspreis):
+            abstand = abstand_in_prozent(reihe[0].einstandspreis, billigste.einstandspreis)
+            faelle.append((billigste is reihe[-1], abstand, artikel_id, reihe, billigste))
+    return max(faelle, key=lambda x: x[:2])[2:] if faelle else None
+
+
 def mehr_bestellen(
     angebote: list[Angebot], menge: int, kurs: float, frachtfaktor: float
 ) -> Mehrmenge | None:

@@ -360,6 +360,19 @@ def einsparung_text(e: Einsparung) -> str | None:
             f"Angeboten ein anderer Lieferant günstiger gewesen, zusammen um {f.euro(e.betrag, 0)}.")
 
 
+# ---------------------------------------------------------------- Einführung
+
+def preisfalle_text(artikel: str, reihe: list[kalk.Kalkulation], billigste: kalk.Kalkulation) -> str:
+    """Das Beispiel der Einführung: niedrigster Angebotspreis, aber nicht der günstigste Einkauf."""
+    vergleich = ("mehr als bei jedem anderen Lieferanten" if billigste is reihe[-1]
+                 else f"mehr als bei {reihe[0].angebot.lieferant}")
+    return (
+        f"{artikel}: {billigste.angebot.lieferant} hat mit {angebotspreis(billigste)} den niedrigsten Angebotspreis. "
+        f"Mit Fracht, Zoll und Abwicklung kostet ein Stück im Lager aber {f.euro(billigste.einstandspreis)}, {vergleich}. "
+        f"Am günstigsten ist {reihe[0].angebot.lieferant} mit {f.euro(reihe[0].einstandspreis)}."
+    )
+
+
 # ------------------------------------------------------ Optimale Bestellmenge
 
 def bestellmenge_titel(plaene: list[Jahresplan]) -> str:

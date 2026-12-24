@@ -66,13 +66,18 @@ def merken(name: str, startwert, erlaubt=None):
     return schluessel
 
 
+def zustand_setzen(name: str, wert) -> None:
+    """Setzt eine mit merken() gehaltene Eingabe. Nur in on_click, sonst verbietet es Streamlit."""
+    st.session_state[f"eingabe_{name}"] = st.session_state[f"wert_{name}"] = wert
+
+
 def szenario_uebernehmen(artikel_id: str, menge: int, kurs: float, frachtfaktor: float) -> None:
     """Setzt die Eingaben links. Nur als on_click aufrufen, sonst verbietet es Streamlit."""
     kurs_text = f.zahl(kurs, 6).rstrip("0")
     werte = {"artikel": artikel_id, "menge": str(menge), "kurs": kurs_text + "0" * kurs_text.endswith(","),
              "fracht": frachtfaktor}
     for name, wert in werte.items():
-        st.session_state[f"eingabe_{name}"] = st.session_state[f"wert_{name}"] = wert
+        zustand_setzen(name, wert)
 
 
 def aktuelle_gewichte() -> dict[str, float]:
@@ -129,7 +134,7 @@ def _ezb_uebernehmen() -> None:
         st.session_state["ezb_fehler"] = True
         return
     st.session_state["ezb_tageskurs"] = tageskurs
-    st.session_state["eingabe_kurs"] = st.session_state["wert_kurs"] = f.kurs(tageskurs.kurs)
+    zustand_setzen("kurs", f.kurs(tageskurs.kurs))
 
 
 def _ezb_knopf(kurs: float | None) -> None:

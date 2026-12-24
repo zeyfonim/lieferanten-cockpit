@@ -650,3 +650,50 @@ def test_ezb_kurs_ersetzt_auch_eine_falsche_eingabe(monkeypatch):
     test = seite("vergleich", wert_kurs="abc")
     knopf(test, "EZB-Kurs übernehmen").click().run()
     assert not test.error and "1 EUR = 1,07 USD" in texte(test)
+
+
+# ---------------------------------------------------------------- Einführung
+
+BEISPIEL = ("USB-C-Kabel 2 m: Shenzhen Connect hat mit 2,10 USD den niedrigsten Angebotspreis. Mit Fracht, Zoll und "
+            "Abwicklung kostet ein Stück im Lager aber 2,72 €, mehr als bei jedem anderen Lieferanten. "
+            "Am günstigsten ist KabelPol mit 2,47 €.")
+
+
+def einfuehrung(test):
+    return next(e for e in test.expander if e.label.startswith("Kurze Einführung"))
+
+
+@pytest.mark.parametrize("demo,offen", [("1", True), ("0", False)])
+def test_einfuehrung_ist_nur_in_der_demo_zuerst_offen(monkeypatch, tmp_path, demo, offen):
+    monkeypatch.setenv("DEMO_MODUS", demo)
+    test = seite("uebersicht")
+    assert einfuehrung(test).proto.expanded is offen
+    assert BEISPIEL in texte(test)
+
+
+@pytest.mark.parametrize("beschriftung,titel,erwartet", [
+    ("Im Vergleich ansehen", "Lieferantenvergleich", "USB-C-Kabel 2 m, 1.000 Stück, 1 EUR = 1,15 USD"),
+    ("Szenarien ansehen", "Szenarien", "USB-C-Kabel 2 m, 1.000 Stück, 1 EUR = 1,15 USD"),
+    ("Sammelbestellung ansehen", "Sammelbestellung", "Alles bei Shenzhen Connect bestellen: 23.809,03 €"),
+])
+def test_einfuehrung_oeffnet_seite_mit_beispiel(beschriftung, titel, erwartet):
+    test = AppTest.from_file("../app.py", default_timeout=20)
+    for name, wert in {"artikel": "A2", "menge": "7", "kurs": "1,3", "fracht": 3.0, "sammel_menge_A1": "5"}.items():
+        test.session_state[f"wert_{name}"] = wert
+    test.run()
+    knopf(test, beschriftung).click().run()
+    assert not test.exception and test.title[0].value == titel
+    assert erwartet in texte(test)
+
+
+def test_einfuehrung_ohne_passendes_beispiel():
+    with datenbank.verbindung() as conn:
+        conn.execute("DELETE FROM angebote WHERE lieferant_id <> 'L2'")
+        conn.commit()
+    text = texte(seite("uebersicht"))
+    assert "welcher Lieferant wirklich am günstigsten ist" in text and "niedrigsten Angebotspreis" not in text
+    with datenbank.verbindung() as conn:
+        conn.execute("DELETE FROM staffelpreise")
+        conn.execute("DELETE FROM angebote")
+        conn.commit()
+    seite("uebersicht")

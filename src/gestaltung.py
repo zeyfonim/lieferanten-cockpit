@@ -296,6 +296,11 @@ def hinweiszeile(titel: str, hinweis: str) -> None:
     st.html(f'<div class="lc-hinweis"><strong>{escape(titel)}</strong> {escape(hinweis)}</div>')
 
 
+def schritt(titel: str, text: str) -> None:
+    """Ein Schritt der Einführung auf der Übersicht."""
+    st.html(f'<strong>{escape(titel)}</strong><p class="lc-zusatz">{escape(text)}</p>')
+
+
 def leer(titel: str, hinweis: str) -> None:
     """Leerer Zustand: was fehlt und was man jetzt tun kann."""
     st.html(f'<div class="lc-leer"><strong>{escape(titel)}</strong><p>{escape(hinweis)}</p></div>')
