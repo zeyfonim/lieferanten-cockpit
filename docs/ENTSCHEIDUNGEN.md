@@ -67,4 +67,5 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 ## Betrieb
 
 - `start.command` merkt sich die installierte `requirements.txt` in `.venv` und installiert nur bei Änderungen neu.
-- Die App ist nur auf dem eigenen Rechner erreichbar (`server.address = "localhost"`), weil sie keine Anmeldung hat.
+- Die App hat keine Anmeldung. `start.command` und die Befehle in der README starten sie deshalb mit `--server.address=localhost`, dann ist sie nur auf dem eigenen Rechner erreichbar. In `config.toml` steht die Adresse nicht, sonst wäre die Online-Demo nicht erreichbar.
+- `DEMO_MODUS` kommt aus der Umgebungsvariable, sonst aus `st.secrets`. Fehlt beides, läuft die App lokal mit einer Datenbank.

@@ -1,4 +1,4 @@
-"""Kontrollwerte aus PROMPT.md: zweifach unabhängig geprüft, nicht ändern."""
+"""Kontrollwerte: zweifach unabhängig geprüft, nicht ändern."""
 
 from dataclasses import replace
 

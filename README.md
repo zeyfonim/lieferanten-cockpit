@@ -1,6 +1,10 @@
 # Lieferanten-Cockpit
 
-Eine lokale Web-App, die Lieferanten nach dem tatsächlichen Einstandspreis vergleicht und eine begründete Empfehlung gibt.
+**Online-Demo:** Link folgt.
+
+Vergleicht Angebote nach dem, was ein Stück im Lager wirklich kostet: mit Fracht, Zoll, Skonto und Abwicklung.
+<br>Empfiehlt einen Lieferanten nach Preis, Risiko und Nutzwert und zeigt, ab wann die Empfehlung kippt.
+<br>Wertet bisherige Bestellungen aus: mögliche Einsparung, Lieferverzug und Reklamationen.
 
 > **Demodaten:** Alle Lieferanten, Preise, Zollsätze und Bestellungen in diesem Projekt sind erfunden.
 
@@ -20,7 +24,7 @@ Die App beantwortet drei Fragen:
 
 | Seite | Inhalt |
 |---|---|
-| Übersicht | Kennzahlen des Einkaufs, bester Lieferant je Artikel, Auffälligkeiten in den Bestellungen |
+| Übersicht | Mögliche Einsparung, Kennzahlen des Einkaufs, bester Lieferant je Artikel, Auffälligkeiten in den Bestellungen |
 | Vergleich | Eine Antwort: „Klare Empfehlung“ oder „Abwägung nötig“ nach Preis, Risiko und Nutzwert. Kostenaufbau, Rechenweg, Entscheidungsvorlage als PDF, Bericht als Excel |
 | Szenarien | Günstigster Lieferant je Mengenbereich mit Staffelpreisen, Hinweis „Mehr bestellen lohnt sich“, Kipppunkte für Kurs und Fracht, Break-even für jedes Paar, Szenarien speichern und bis zu drei vergleichen |
 | Nutzwertanalyse | Preis, Lieferzeit, Qualität und Risiko mit eigenen Gewichten, Vorschlag für die Qualitätspunkte aus der Bestellhistorie |
@@ -31,7 +35,7 @@ Die App beantwortet drei Fragen:
 
 ![Seite Szenarien](docs/bilder/szenarien_1440.jpg)
 
-Bilder aller Seiten in zwei Breiten liegen in [docs/bilder](docs/bilder), der Stand von Version 1 in [docs/bilder/vorher](docs/bilder/vorher).
+Bilder aller Seiten in zwei Breiten liegen in [docs/bilder](docs/bilder).
 
 ## Starten
 
@@ -44,10 +48,10 @@ Voraussetzung: Python 3.12 oder neuer.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-.venv/bin/streamlit run app.py
+.venv/bin/streamlit run app.py --server.address=localhost
 ```
 
-Die App öffnet sich unter <http://localhost:8501>. Die Datenbank `daten/cockpit.db` entsteht beim ersten Start mit den Demodaten. Es gibt keine externen APIs und keine Zugangsschlüssel.
+Die App öffnet sich unter <http://localhost:8501>. Mit `--server.address=localhost` ist sie im Netzwerk nicht sichtbar, denn sie hat keine Anmeldung. Die Datenbank `daten/cockpit.db` entsteht beim ersten Start mit den Demodaten. Es gibt keine externen APIs und keine Zugangsschlüssel.
 
 Tests ausführen:
 
@@ -61,11 +65,19 @@ Ein Test rechnet den Excel-Bericht mit LibreOffice nach. Ohne LibreOffice wird e
 
 Mit `DEMO_MODUS=1` bekommt jeder Besucher eine eigene Datenbank mit Demodaten. Niemand sieht die Änderungen eines anderen. Beim Neuladen der Seite beginnt die Demo von vorn, nach 24 Stunden ohne Nutzung wird die Datei beim nächsten Besuch gelöscht.
 
+Lokal ausprobieren:
+
 ```bash
-DEMO_MODUS=1 STREAMLIT_SERVER_ADDRESS=0.0.0.0 .venv/bin/streamlit run app.py
+DEMO_MODUS=1 .venv/bin/streamlit run app.py --server.address=localhost
 ```
 
-`STREAMLIT_SERVER_ADDRESS` ist nur auf einem Server nötig, weil die App sonst absichtlich nur auf dem eigenen Rechner erreichbar ist. Ohne `DEMO_MODUS` arbeitet die App wie bisher mit `daten/cockpit.db`.
+Auf einem Server wird `DEMO_MODUS` als Umgebungsvariable gesetzt oder in den Secrets von Streamlit eingetragen:
+
+```toml
+DEMO_MODUS = "1"
+```
+
+Die Umgebungsvariable hat Vorrang. Ohne `DEMO_MODUS` nutzen alle dieselbe Datei `daten/cockpit.db`, deshalb darf die Einstellung online nicht fehlen.
 
 ## Architektur
 
@@ -113,4 +125,6 @@ Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, SQLite ohne ORM, pytest. Die
 
 ## Entstehung
 
-Portfolio-Projekt eines Studierenden im Studiengang Digital Business. Der Code wurde mit Claude Code (KI-Assistent von Anthropic) nach einer selbst vorgegebenen Spezifikation erstellt. Entscheidungen stehen in [docs/ENTSCHEIDUNGEN.md](docs/ENTSCHEIDUNGEN.md), eine Erklärung auf Russisch in [docs/ERKLAERUNG.md](docs/ERKLAERUNG.md).
+Portfolio-Projekt eines Studierenden im Studiengang Digital Business. Idee, Thema und Produktentscheidungen stammen von mir. Spezifikation, Formeln, Kontrollwerte und Code sind mit Hilfe von Claude (KI-Assistent von Anthropic) entstanden.
+
+Wie Unklarheiten gelöst wurden, steht in [docs/ENTSCHEIDUNGEN.md](docs/ENTSCHEIDUNGEN.md).

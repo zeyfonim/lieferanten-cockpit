@@ -56,7 +56,7 @@ def test_navigation_startet():
 
 def test_uebersicht():
     text = texte(seite("uebersicht"))
-    assert "Kein Lieferant ist bei allen Artikeln am günstigsten." in text
+    assert "Mögliche Einsparung nach heutigen Angeboten: 10.474 €." in text
     assert "USB-C-Kabel 2 m KabelPol 2,47 €" in text
     assert "426.746 €" in text and "120" in text
     assert "69 % des Einkaufsvolumens, aber nur für 26 % der Bestellungen" in text
@@ -506,3 +506,12 @@ def test_css_klassen_nur_einmal_festgelegt():
     """Ein zweites Mal derselbe Name verändert unbemerkt andere Stellen."""
     namen = re.findall(r"^(\.lc-[\w-]+) \{", gestaltung.CSS, flags=re.M)
     assert len(namen) > 5 and len(namen) == len(set(namen))
+
+
+def test_uebersicht_titel_nennt_einsparung_oder_ueberblick():
+    assert "Mögliche Einsparung nach heutigen Angeboten: 10.474 €." in texte(seite("uebersicht"))
+    with datenbank.verbindung() as conn:
+        conn.execute("DELETE FROM bestellungen")
+        conn.commit()
+    ohne = texte(seite("uebersicht"))
+    assert "Mögliche Einsparung" not in ohne and "Kein Lieferant ist bei allen Artikeln am günstigsten." in ohne

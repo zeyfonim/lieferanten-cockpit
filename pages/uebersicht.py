@@ -28,7 +28,9 @@ if not artikel:
 # ------------------------------------------------------------------- Antwort
 kalkulationen = {i: oberflaeche.kalkulieren(angebote[i], werte) for i in artikel}
 guenstigste = {i: kalk.guenstigste(k) for i, k in kalkulationen.items()}
-gestaltung.antwort(auswertung.artikel_ueberblick(list(guenstigste.values())))
+einsparung = auswertung.einsparpotenzial(bestellungen, angebote, werte.kurs, werte.frachtfaktor)
+gestaltung.antwort(auswertung.einsparung_titel(einsparung)
+                   or auswertung.artikel_ueberblick(list(guenstigste.values())))
 
 if not bestellungen.empty:
     gestaltung.kennzahlen([
@@ -75,7 +77,6 @@ if bestellungen.empty:
     gestaltung.leer("Noch keine Bestellungen", "Importieren Sie auf der Seite „Daten“ Ihre Bestellhistorie, dann "
                                                "erscheinen hier Kennzahlen und Auffälligkeiten.")
     st.stop()
-einsparung = auswertung.einsparpotenzial(bestellungen, angebote, werte.kurs, werte.frachtfaktor)
 gestaltung.liste([satz for satz in (
     auswertung.konzentration(volumen),
     auswertung.einsparung_text(einsparung),

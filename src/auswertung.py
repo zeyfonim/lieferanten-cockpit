@@ -337,6 +337,13 @@ def einsparpotenzial(
     return Einsparung(geprueft, teurer, betrag)
 
 
+def einsparung_titel(e: Einsparung) -> str | None:
+    """Überschrift der Übersicht. None, wenn es nichts zu sparen gibt."""
+    if round(e.betrag) < 1:
+        return None
+    return f"Mögliche Einsparung nach heutigen Angeboten: {f.euro(e.betrag, 0)}."
+
+
 def einsparung_text(e: Einsparung) -> str | None:
     if e.geprueft == 0:
         return None

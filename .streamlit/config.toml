@@ -25,5 +25,4 @@ showErrorDetails = "none"
 
 [server]
 maxUploadSize = 10
-address = "localhost"
 showEmailPrompt = false

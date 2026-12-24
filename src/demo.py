@@ -1,7 +1,7 @@
 """Online-Demo: Jeder Besucher arbeitet mit einer eigenen Datenbank, die nur vorübergehend besteht.
 
-Eingeschaltet wird das mit der Umgebungsvariable DEMO_MODUS=1. Ohne sie bleibt alles beim Alten:
-eine Datenbank in daten/cockpit.db.
+Eingeschaltet wird das mit DEMO_MODUS=1, als Umgebungsvariable oder in den Secrets von Streamlit.
+Ohne DEMO_MODUS gibt es eine Datenbank in daten/cockpit.db.
 """
 
 import os
@@ -19,7 +19,11 @@ AUFBEWAHREN = 24 * 60 * 60  # Sekunden ohne Nutzung, danach wird gelöscht
 
 
 def aktiv() -> bool:
-    return os.environ.get("DEMO_MODUS", "").strip().lower() in ("1", "ja", "true")
+    """Die Umgebungsvariable hat Vorrang. Eine fehlende secrets.toml ist kein Fehler."""
+    wert = os.environ.get("DEMO_MODUS")
+    if wert is None and st.secrets.load_if_toml_exists():
+        wert = st.secrets.get("DEMO_MODUS")
+    return str(wert).strip().lower() in ("1", "ja", "true")
 
 
 def _aufraeumen() -> None:

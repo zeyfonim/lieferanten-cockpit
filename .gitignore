@@ -5,3 +5,11 @@ __pycache__/
 daten/
 .claude/
 Lieferantenvergleich_Uebung.xlsx
+.streamlit/secrets.toml
+
+# Persönliche Arbeitsunterlagen
+PROMPT.md
+docs/ERKLAERUNG.md
+docs/AUDIT.md
+docs/FORTSCHRITT.md
+docs/bilder/vorher/

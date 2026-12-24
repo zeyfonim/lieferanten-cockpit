@@ -162,3 +162,13 @@ def test_pdf_ist_reproduzierbar(conn):
     pdf(conn, angebote_laden(conn, "A1"))
     pdf(conn, angebote_laden(conn, "A1"))
     assert PDF_DATEIEN[-1] == PDF_DATEIEN[-2]
+
+
+def test_einsparung_als_ueberschrift(conn):
+    alle = datenbank.abfrage(conn, "tabelle_bestellungen")
+    angebote = {i: datenbank.angebote_laden(conn, i) for i in ("A1", "A2", "A3")}
+    e = auswertung.einsparpotenzial(alle, angebote, 1.15, 1)
+    assert auswertung.einsparung_titel(e) == "Mögliche Einsparung nach heutigen Angeboten: 10.474 €."
+    keine = auswertung.einsparpotenzial(alle.head(0), angebote, 1.15, 1)
+    assert keine.geprueft == 0 and auswertung.einsparung_titel(keine) is None
+    assert auswertung.einsparung_titel(auswertung.Einsparung(5, 1, 0.3)) is None

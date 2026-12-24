@@ -33,5 +33,6 @@ if ! cmp -s requirements.txt .venv/installiert.txt; then
   cp requirements.txt .venv/installiert.txt
 fi
 
+# localhost: Die App hat keine Anmeldung und soll nicht im Netzwerk sichtbar sein.
 echo "Das Lieferanten-Cockpit öffnet sich im Browser. Zum Beenden dieses Fenster schließen."
-.venv/bin/python -m streamlit run app.py || ende "Die App wurde beendet. Bei einem Fehler steht der Grund oben."
+.venv/bin/python -m streamlit run app.py --server.address=localhost || ende "Die App wurde beendet. Bei einem Fehler steht der Grund oben."
