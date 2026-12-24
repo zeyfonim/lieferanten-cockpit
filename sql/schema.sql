@@ -1,0 +1,44 @@
+-- Vier Tabellen: Stammdaten (lieferanten, artikel), Angebote und Bestellhistorie.
+-- STRICT sorgt dafür, dass SQLite die Datentypen wirklich prüft.
+
+CREATE TABLE IF NOT EXISTS lieferanten (
+    lieferant_id             TEXT PRIMARY KEY NOT NULL CHECK (lieferant_id <> ''),
+    name                     TEXT NOT NULL CHECK (name <> ''),
+    land                     TEXT NOT NULL CHECK (land <> ''),
+    ist_eu                   INTEGER NOT NULL CHECK (ist_eu IN (0, 1)),
+    skonto                   REAL NOT NULL CHECK (skonto >= 0 AND skonto < 1),
+    importfracht_fix         REAL NOT NULL CHECK (importfracht_fix >= 0),
+    lieferung_abwicklung_fix REAL NOT NULL CHECK (lieferung_abwicklung_fix >= 0),
+    lieferzeit_tage          INTEGER NOT NULL CHECK (lieferzeit_tage >= 0),
+    punkte_lieferzeit        REAL NOT NULL CHECK (punkte_lieferzeit BETWEEN 0 AND 10),
+    punkte_qualitaet         REAL NOT NULL CHECK (punkte_qualitaet BETWEEN 0 AND 10),
+    punkte_risiko            REAL NOT NULL CHECK (punkte_risiko BETWEEN 0 AND 10)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS artikel (
+    artikel_id             TEXT PRIMARY KEY NOT NULL CHECK (artikel_id <> ''),
+    name                   TEXT NOT NULL CHECK (name <> ''),
+    zollsatz               REAL NOT NULL CHECK (zollsatz >= 0 AND zollsatz < 1),
+    importfracht_je_stueck REAL NOT NULL CHECK (importfracht_je_stueck >= 0)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS angebote (
+    angebot_id   TEXT PRIMARY KEY NOT NULL CHECK (angebot_id <> ''),
+    lieferant_id TEXT NOT NULL REFERENCES lieferanten (lieferant_id),
+    artikel_id   TEXT NOT NULL REFERENCES artikel (artikel_id),
+    preis        REAL NOT NULL CHECK (preis > 0),
+    waehrung     TEXT NOT NULL CHECK (waehrung IN ('EUR', 'USD')),
+    mindestmenge INTEGER NOT NULL CHECK (mindestmenge >= 1),
+    UNIQUE (lieferant_id, artikel_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS bestellungen (
+    bestell_id         TEXT PRIMARY KEY NOT NULL CHECK (bestell_id <> ''),
+    bestelldatum       TEXT NOT NULL CHECK (bestelldatum IS date(bestelldatum)),
+    lieferant_id       TEXT NOT NULL REFERENCES lieferanten (lieferant_id),
+    artikel_id         TEXT NOT NULL REFERENCES artikel (artikel_id),
+    menge              INTEGER NOT NULL CHECK (menge >= 1),
+    stueckpreis_eur    REAL NOT NULL CHECK (stueckpreis_eur > 0),
+    verzug_tage        INTEGER NOT NULL CHECK (verzug_tage >= 0),
+    reklamation_stueck INTEGER NOT NULL CHECK (reklamation_stueck BETWEEN 0 AND menge)
+) STRICT;
