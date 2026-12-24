@@ -34,3 +34,7 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - `1.234` in einer Textzelle oder CSV-Datei ist mehrdeutig (1234 oder 1,234) und wird abgelehnt.
 - `bestellungen` darf leer sein, die anderen Tabellen nicht.
 - Der Bericht enthält Formeln ohne gespeicherte Ergebnisse. Excel und LibreOffice rechnen beim Öffnen, eine reine Dateivorschau zeigt eventuell leere Zellen.
+
+## Betrieb
+
+- Die App ist nur auf dem eigenen Rechner erreichbar (`server.address = "localhost"`), weil sie keine Anmeldung hat.
