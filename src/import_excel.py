@@ -136,6 +136,15 @@ def lese_csv(inhalt: bytes, tabelle: str) -> dict[str, Rohtabelle]:
         raise DateiFehler("Die Datei ist keine lesbare CSV-Datei.") from fehler
 
 
+def passende_tabelle(roh: Rohtabelle) -> str:
+    """Zu welcher Tabelle passen die Spaltennamen am besten?"""
+    def treffer(tabelle: str) -> float:
+        erwartet = set(TABELLEN[tabelle])
+        return len(erwartet & set(roh.spalten)) / len(erwartet)
+
+    return max(TABELLEN, key=treffer)
+
+
 # -------------------------------------------------------------- Werte prüfen
 
 def _als_text(wert) -> str:

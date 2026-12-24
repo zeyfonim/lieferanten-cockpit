@@ -198,13 +198,17 @@ def risiken(
 
 # ------------------------------------------------------------ Bestellhistorie
 
-def konzentration(volumen: pd.DataFrame) -> str | None:
-    """Vergleicht den Anteil am Volumen mit dem Anteil an den Bestellungen."""
+def konzentration(volumen: pd.DataFrame, gefiltert: bool = False) -> str | None:
+    """Vergleicht den Anteil am Volumen mit dem Anteil an den Bestellungen.
+
+    gefiltert: Die Anteile gelten nur innerhalb der Auswahl, das muss im Satz stehen.
+    """
     if len(volumen) < 2:
         return None
     erster = volumen.sort_values("volumen_eur", ascending=False).iloc[0]
     verbindung = "aber nur für" if erster["anteil_bestellungen"] < erster["anteil_volumen"] - 0.1 else "und für"
-    return (f"{erster['lieferant']} steht für {f.prozent(erster['anteil_volumen'], 0)} des Einkaufsvolumens, "
+    anfang = "In dieser Auswahl steht " + erster["lieferant"] if gefiltert else erster["lieferant"] + " steht"
+    return (f"{anfang} für {f.prozent(erster['anteil_volumen'], 0)} des Einkaufsvolumens, "
             f"{verbindung} {f.prozent(erster['anteil_bestellungen'], 0)} der Bestellungen.")
 
 

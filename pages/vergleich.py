@@ -37,15 +37,16 @@ punkte = {n.kalkulation.angebot.lieferant_id: f.zahl(n.gesamt, 2) for n in nutzw
 sortiert = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
 gestaltung.tabelle(
     [
-        Spalte("Lieferant"), Spalte("Angebotspreis", True), Spalte("Einstandspreis", True, "Einstandspreis"),
+        Spalte("Lieferant"), Spalte("Angebot", True), Spalte("Einstandspreis", True, "Einstandspreis"),
         Spalte("Gesamtkosten", True), Spalte("Nutzwert", True, "Nutzwert"), Spalte("Lieferzeit (Tage)", True),
-        Spalte("Mindestmenge", True, "Mindestmenge"), Spalte("Lieferbar"),
+        Spalte("Mindestmenge", True, "Mindestmenge"),
     ],
     [
         [
-            k.angebot.lieferant, f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}",
+            k.angebot.lieferant + ("" if k.lieferbar else " (nicht lieferbar)"),
+            f"{f.zahl(k.angebot.preis, 2)} {k.angebot.waehrung}",
             f.euro(k.einstandspreis, 4), f.euro(k.gesamtkosten), punkte.get(k.angebot.lieferant_id, "–"),
-            f.zahl(k.angebot.lieferzeit_tage), f.zahl(k.angebot.mindestmenge), oberflaeche.lieferbar_text(k),
+            f.zahl(k.angebot.lieferzeit_tage), f.zahl(k.angebot.mindestmenge),
         ]
         for k in sortiert
     ],
@@ -65,7 +66,7 @@ if reihe and nutzwerte:
                                    szenario.kurs, szenario.frachtfaktor),
             ),
             file_name=f"Entscheidungsvorlage_{szenario.artikel_id}.pdf", mime="application/pdf",
-            type="primary", help="Eine Seite für die Geschäftsführung.",
+            type="primary", on_click="ignore", help="Eine Seite für die Geschäftsführung.",
         )
         st.download_button(
             "Bericht (Excel)",
@@ -74,7 +75,7 @@ if reihe and nutzwerte:
                 szenario.angebote, gewichte,
             ),
             file_name=f"Lieferantenvergleich_{szenario.artikel_id}.xlsx",
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", on_click="ignore",
             help="Mit Formeln: Wenn Sie in Excel die Menge ändern, rechnet die Datei neu.",
         )
 

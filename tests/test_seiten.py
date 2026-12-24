@@ -308,7 +308,7 @@ def test_daten_import_und_zuruecksetzen():
     ).encode()
     for _ in range(2):  # derselbe Import zweimal ergibt denselben Stand
         test.file_uploader[0].upload("angebote.csv", inhalt, "text/csv").run()
-        test.selectbox[0].select("angebote").run()
+        assert test.selectbox[0].value == "angebote"  # an den Spaltennamen erkannt
         knopf(test, "Jetzt importieren").click().run()
         assert not test.exception
         assert "Import abgeschlossen" in test.success[0].value
@@ -338,3 +338,8 @@ def test_unerwarteter_fehler_ohne_traceback(monkeypatch):
     test = AppTest.from_file("../app.py", default_timeout=20).run()
     assert not test.exception
     assert "konnte nicht angezeigt werden" in texte(test) and "geheimes" not in texte(test)
+
+
+def test_anteile_mit_filter_nennen_die_auswahl():
+    text = texte(seite("einkaufsanalyse", wert_filter_lieferanten=["L2", "L3"]))
+    assert "In dieser Auswahl steht KabelPol für 76 % des Einkaufsvolumens" in text

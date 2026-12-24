@@ -105,7 +105,7 @@ if not gespeicherte:
 else:
     je_name = {s["name"]: s for s in gespeicherte}
     auswahl = st.multiselect(
-        "Bis zu drei Szenarien nebeneinander", list(je_name), max_selections=3, placeholder="Szenario wählen",
+        "Bis zu drei Szenarien nebeneinander", list(je_name), max_selections=3, placeholder="Szenario wählen", wrap=True,
         key=oberflaeche.merken("vergleich", list(je_name)[:3], erlaubt=je_name),
     )
     if auswahl:

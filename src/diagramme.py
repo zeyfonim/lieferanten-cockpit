@@ -131,16 +131,21 @@ def preis_nach_menge(
                               + (" (unter Mindestmenge)" if strich == "dot" else "")
                               + "<extra></extra>",
             )
+    tiefer = False
     for i, bereich in enumerate(wechsel):
-        # Liegen zwei Punkte eng beieinander, steht jede zweite Beschriftung darunter.
-        eng = i > 0 and bereich.von / wechsel[i - 1].von < 2
+        hoehe = preis(bereich.sieger[0], bereich.von)
         fig.add_scatter(
-            x=[bereich.von], y=[preis(bereich.sieger[0], bereich.von)], mode="markers+text",
-            showlegend=False, text=[f"ab {f.zahl(bereich.von)}"], cliponaxis=False,
-            textposition="bottom left" if eng and i % 2 else "top right", textfont=dict(color=TEXT),
+            x=[bereich.von], y=[hoehe], mode="markers", showlegend=False,
             marker=dict(color=TEXT, size=10, line=dict(color="white", width=2)),
             hovertemplate=f"Ab {f.zahl(bereich.von)} Stück: "
                           f"{' und '.join(a.lieferant for a in bereich.sieger)}<extra></extra>",
+        )
+        # Unter dem günstigsten Preis verläuft keine Linie, dort stört die Beschriftung nicht.
+        # Liegen zwei Punkte eng beieinander, rückt die zweite Beschriftung eine Zeile tiefer.
+        tiefer = i > 0 and bereich.von / wechsel[i - 1].von < 1.6 and not tiefer
+        fig.add_annotation(
+            x=math.log10(bereich.von), y=hoehe, yshift=-32 if tiefer else -16, showarrow=False,
+            text=f"ab {f.zahl(bereich.von)}", bgcolor="rgba(255,255,255,0.8)", borderpad=1,
         )
     fig.add_vline(x=menge, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
     lage = math.log(menge / von) / math.log(bis / von)  # 0 = linker Rand, 1 = rechter Rand
@@ -162,7 +167,7 @@ def preis_nach_menge(
         type="log", range=[math.log10(von), math.log10(bis)], title="Bestellmenge (Stück)",
         tickvals=marken, ticktext=[f.zahl(m) for m in marken],
     )
-    fig.update_yaxes(range=[unten - rand, oben + rand], tickformat=",.2f", ticksuffix=" €",
+    fig.update_yaxes(range=[unten - 2 * rand, oben + rand], tickformat=",.2f", ticksuffix=" €",
                      title="Einstandspreis je Stück")
     _stil(fig, 440, legende=True)
     fig.update_layout(margin_t=70, legend_y=1.08)

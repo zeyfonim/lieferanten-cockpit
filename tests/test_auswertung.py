@@ -56,6 +56,9 @@ def test_einsparpotenzial_von_hand(conn):
 
 # ----------------------------------------------------------------------- PDF
 
+PDF_DATEIEN = []
+
+
 def pdf(conn, angebote, menge=1000):
     k = [kalk.kalkuliere(a, menge, 1.15, 1) for a in angebote]
     n = kalk.nutzwertanalyse(k, kalk.STANDARD_GEWICHTE)
@@ -66,6 +69,7 @@ def pdf(conn, angebote, menge=1000):
         datenbank.abfrage(conn, "einkaufsvolumen_lieferant", alles), 1.15, 1)
     inhalt = entscheidungsvorlage.erstellen(
         "USB-C-Kabel für Büro, größte Länge", menge, 1.15, 1, k, n, kalk.STANDARD_GEWICHTE, risiken, date(2026, 12, 24))
+    PDF_DATEIEN.append(inhalt)
     leser = PdfReader(io.BytesIO(inhalt))
     return leser, " ".join(leser.pages[0].extract_text().split())
 
@@ -90,3 +94,10 @@ def test_pdf_bleibt_bei_vielen_lieferanten_eine_seite(conn):
 def test_pdf_ohne_empfehlung(conn):
     with pytest.raises(ValueError):
         pdf(conn, angebote_laden(conn, "A1"), menge=5)
+
+
+def test_pdf_ist_reproduzierbar(conn):
+    """Sonst ändert sich der Download-Link bei jedem Neuladen der Seite."""
+    pdf(conn, angebote_laden(conn, "A1"))
+    pdf(conn, angebote_laden(conn, "A1"))
+    assert PDF_DATEIEN[-1] == PDF_DATEIEN[-2]

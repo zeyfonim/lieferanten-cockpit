@@ -8,7 +8,7 @@ from src import kalkulation as kalk
 from src.gestaltung import Spalte
 
 with datenbank.verbindung() as conn:
-    werte = oberflaeche.eingaben()
+    werte = oberflaeche.eingaben("Übersicht")
     artikel = oberflaeche.artikelnamen(conn)
     angebote = {i: oberflaeche.angebote_laden(conn, i) for i in artikel}
     farben = oberflaeche.lieferanten_farben(conn)

@@ -33,11 +33,11 @@ with datenbank.verbindung() as conn:
     bis = spalten[1].date_input("Bis", format="DD.MM.YYYY", key=oberflaeche.merken("bis", letzter),
                                 min_value=date(1990, 1, 1), max_value=date(2100, 12, 31))
     wahl_lieferanten = spalten[2].multiselect(
-        "Lieferant", list(lieferanten), format_func=lieferanten.get, placeholder="Alle Lieferanten",
+        "Lieferant", list(lieferanten), format_func=lieferanten.get, placeholder="Alle Lieferanten", wrap=True,
         key=oberflaeche.merken("filter_lieferanten", [], erlaubt=lieferanten),
     )
     wahl_artikel = spalten[3].multiselect(
-        "Artikel", list(artikel), format_func=artikel.get, placeholder="Alle Artikel",
+        "Artikel", list(artikel), format_func=artikel.get, placeholder="Alle Artikel", wrap=True,
         key=oberflaeche.merken("filter_artikel", [], erlaubt=artikel),
     )
     if von and bis and von > bis:
@@ -57,7 +57,8 @@ if volumen.empty:
 
 # ------------------------------------------------------------------- Antwort
 aussagen = [satz for satz in (
-    auswertung.konzentration(volumen),
+    auswertung.konzentration(volumen, gefiltert=len(wahl_lieferanten + wahl_artikel) > 0
+                             or kennzahlen["bestellungen"] < gesamt["bestellungen"]),
     auswertung.zuverlaessigkeit(verzug, reklamation),
     auswertung.staerkster_monat(monatlich),
 ) if satz]
@@ -132,5 +133,5 @@ with rechts:
 
 with st.expander("SQL-Abfragen hinter dieser Seite"):
     for name in ABFRAGEN:
-        st.code(datenbank.sql_text(name), language="sql")
+        st.code(datenbank.sql_text(name), language="sql", wrap_lines=True)
 gestaltung.begriffe("Lieferverzug", "Reklamationsquote")

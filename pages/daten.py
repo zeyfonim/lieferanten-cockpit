@@ -136,14 +136,18 @@ def importieren(conn, runde: int) -> None:
         "gespeicherte Tabelle vollständig.** Tabellen, die in der Datei fehlen, bleiben unverändert."
     )
     st.download_button("Vorlage mit aktuellen Daten herunterladen", export_excel.vorlage(conn),
-                       file_name="Importvorlage.xlsx", mime=XLSX)
+                       file_name="Importvorlage.xlsx", mime=XLSX, on_click="ignore")
     datei = st.file_uploader("Excel-Datei (.xlsx) oder CSV-Datei, höchstens 10 MB", type=["xlsx", "csv"],
                              key=f"upload_{runde}")
     if datei is None:
         return
     try:
         if datei.name.lower().endswith(".csv"):
-            ziel = st.selectbox("Zu welcher Tabelle gehört die CSV-Datei?", list(TITEL), format_func=TITEL.get)
+            vorschlag = import_excel.lese_csv(datei.getvalue(), "artikel")["artikel"]
+            ziel = st.selectbox(
+                "Zu welcher Tabelle gehört die CSV-Datei?", list(TITEL), format_func=TITEL.get,
+                index=list(TITEL).index(import_excel.passende_tabelle(vorschlag)), key=f"ziel_{datei.file_id}",
+            )
             rohdaten = import_excel.lese_csv(datei.getvalue(), ziel)
         else:
             rohdaten = import_excel.lese_excel(datei.getvalue())

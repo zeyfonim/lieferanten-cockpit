@@ -1,6 +1,6 @@
 """Entscheidungsvorlage als PDF: genau eine Seite für die Geschäftsführung."""
 
-from datetime import date
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from fpdf import FPDF
@@ -129,6 +129,7 @@ def erstellen(
     alle = reihe + sorted((k for k in kalkulationen if not k.lieferbar), key=lambda k: k.einstandspreis)
     gezeigt = alle[:MAX_LIEFERANTEN]
     punkte = {n.kalkulation.angebot.lieferant_id: n.gesamt for n in nutzwerte}
+    datum = datum or date.today()
     prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}
     annahmen = [
         f"Wechselkurs 1 EUR = {f.kurs(kurs)} USD, Frachtfaktor {f.zahl(frachtfaktor, 1)}, "
@@ -142,9 +143,11 @@ def erstellen(
     for groesse in (1.0, 0.92, 0.84, 0.76, 0.68, 0.6):
         pdf = _Seite(groesse)
         pdf.set_title(f"Entscheidungsvorlage {artikel}")
+        # Ohne Uhrzeit ergibt derselbe Inhalt dieselbe Datei, sonst würde der Download-Link ungültig.
+        pdf.set_creation_date(datetime.combine(datum, time(), UTC))
         pdf.absatz(f"Entscheidungsvorlage: {artikel}", 19, fett=True)
         pdf.absatz(f"Geplante Bestellung: {f.zahl(menge)} Stück. Stand: "
-                   f"{(datum or date.today()).strftime('%d.%m.%Y')}", 10, farbe=LEISE)
+                   f"{datum.strftime('%d.%m.%Y')}", 10, farbe=LEISE)
 
         pdf.ueberschrift("Empfehlung")
         pdf.absatz(auswertung.empfehlung(kalkulationen), 13, fett=True)

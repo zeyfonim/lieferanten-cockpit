@@ -111,7 +111,7 @@ def _lesen(leser, text: str, grenzen: tuple[float, float], name: str, stellen: i
         return None
 
 
-def _eingaben_anzeigen() -> Eingaben:
+def _eingaben_anzeigen(titel: str) -> Eingaben:
     with st.sidebar:
         menge_text = st.text_input(
             "Menge (Stück)", key=merken("menge", str(kalk.BASIS_MENGE)),
@@ -130,16 +130,17 @@ def _eingaben_anzeigen() -> Eingaben:
         )
         st.caption(DEMO_HINWEIS)
     if menge is None or kurs is None:
+        gestaltung.kopf(titel)
         gestaltung.leer("Eingabe prüfen", "Bitte korrigieren Sie links das rot markierte Feld.")
         st.stop()
     return Eingaben(menge, kurs, frachtfaktor)
 
 
-def eingaben() -> Eingaben:
+def eingaben(titel: str) -> Eingaben:
     """Seitenleiste ohne Artikelwahl, für Seiten über alle Artikel."""
     with st.sidebar:
         st.subheader("Annahmen", anchor=False)
-    return _eingaben_anzeigen()
+    return _eingaben_anzeigen(titel)
 
 
 def szenario_waehlen(conn, titel: str) -> Szenario:
@@ -156,7 +157,7 @@ def szenario_waehlen(conn, titel: str) -> Szenario:
             "Artikel", list(artikel), format_func=artikel.get,
             key=merken("artikel", next(iter(artikel)), erlaubt=artikel),
         )
-    werte = _eingaben_anzeigen()
+    werte = _eingaben_anzeigen(titel)
     gestaltung.kopf(titel, f"{artikel[artikel_id]}, {werte.text()}")
     angebote = angebote_laden(conn, artikel_id)
     if not angebote:

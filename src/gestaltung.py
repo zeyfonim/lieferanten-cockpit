@@ -28,6 +28,7 @@ CSS = f"""
 [data-testid="stSidebarNav"] a span {{ font-size: .95rem; }}
 
 /* Upload-Feld auf Deutsch */
+[data-testid="stFileUploaderDropzoneInstructions"] {{ display: none; }}
 [data-testid="stFileUploaderDropzone"] button p {{ font-size: 0; }}
 [data-testid="stFileUploaderDropzone"] button p::after {{ content: "Datei auswählen"; font-size: .95rem; }}
 
@@ -49,6 +50,10 @@ CSS = f"""
   border-bottom: 1px solid #aeb6c0; padding: .4rem .6rem;
 }}
 .lc-tabelle td {{ border-bottom: 1px solid {LINIE}; padding: .5rem .6rem; vertical-align: top; overflow-wrap: break-word; }}
+@media (max-width: 1100px) {{
+  [data-testid="stMainBlockContainer"] {{ padding: 2.5rem 1.8rem 4rem; }}
+  .lc-tabelle th, .lc-tabelle td {{ padding-left: .4rem; padding-right: .4rem; }}
+}}
 .lc-tabelle .zahl {{ text-align: right; font-variant-numeric: tabular-nums; }}
 .lc-tabelle td.zahl {{ white-space: nowrap; }}
 .lc-tabelle th:first-child, .lc-tabelle td:first-child {{ padding-left: 0; }}
