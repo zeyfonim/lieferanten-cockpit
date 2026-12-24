@@ -57,6 +57,20 @@ class Seite(FPDF):
     def schrift(self, punkt: float, fett: bool = False, farbe=TEXT) -> None:
         self.set_font("Source", "B" if fett else "", punkt * self.groesse)
         self.set_text_color(*farbe)
+        self._schrift_eintragen()
+
+    def _schrift_eintragen(self) -> None:
+        """Umgeht einen Fehler in fpdf2 2.9.0.
+
+        Beginnt der erste Text nach einem Schriftwechsel in der zweiten Schrift, trägt fpdf2 die normale Schrift
+        nicht dauerhaft ein. Die nächsten Zellen zeigen dann falsche Ziffern. Ein leerer Text trägt sie vorher ein.
+        """
+        if self.page and not self.current_font_is_set_on_page:
+            self.text(0, 0, "")
+
+    def _perform_page_break(self) -> None:
+        super()._perform_page_break()
+        self._schrift_eintragen()  # auf einer neuen Seite gilt noch keine Schrift
 
     def absatz(self, text: str, punkt: float = 10, fett: bool = False, farbe=TEXT) -> None:
         self.schrift(punkt, fett, farbe)

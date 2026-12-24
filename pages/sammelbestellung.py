@@ -83,7 +83,7 @@ with antwort:
     )
     gestaltung.tabelle(
         [Spalte("Lieferant"), Spalte("Lieferzeit", True), Spalte("Verzug im Schnitt", True, "Lieferverzug"),
-         Spalte("Reklamationen", True, "Reklamationsquote")],
+         Spalte("Reklama\u00adtionen", True, "Reklamationsquote")],
         zuverlaessigkeit, farben=[farben[lf.lieferant_id] for lf in beste.lieferungen],
     )
     st.caption(auswertung.SAMMEL_ZUVERLAESSIGKEIT)

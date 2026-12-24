@@ -163,6 +163,22 @@ def test_sammelbericht_zuverlaessigkeit(conn):
     assert all(z[2:] == ["keine Historie"] * 2 for z in zuverlaessigkeit(conn, beste))
 
 
+def test_zahlen_neben_chinesischen_namen(conn):
+    """fpdf2 druckte nach einer ganz chinesischen Zelle falsche Ziffern, auch am Anfang einer neuen Seite."""
+    artikel = {f"X{n}": "集线器" for n in range(80)}
+    mengen = {i: 1000 + n for n, i in enumerate(artikel)}
+    angebot = replace(angebote_laden(conn, "A1")[1], lieferant="深圳连接")
+    beste = sammelbestellung.verteilen(dict.fromkeys(artikel, angebot), mengen, 1.15, 1)
+    inhalt = sammelbericht.erstellen(artikel, mengen, 1.15, 1, beste, beste.gesamtkosten, [], [["深圳连接", "7 Tage", "1,5 Tage", "2,3 %"]])
+    leser = pypdf.PdfReader(io.BytesIO(inhalt))
+    text = " ".join(" ".join(s.extract_text() for s in leser.pages).split())
+    assert len(leser.pages) > 2
+    assert "深圳连接 7 Tage 1,5 Tage 2,3 %" in text
+    for p in beste.lieferungen[0].positionen:
+        assert f"集线器 深圳连接 {f.zahl(p.kalkulation.menge)} 2,35 EUR {f.euro(p.ware)}" in text
+    assert f"深圳连接 {f.euro(beste.lieferungen[0].ware)}" in text
+
+
 def test_sammelbericht_pdf(conn):
     mengen = {"A1": 300, "A2": 200, "A3": 300}
     beste, einzelne, alternativen = sammelbestellung_rechnen(conn, mengen, 1.15, 1)
