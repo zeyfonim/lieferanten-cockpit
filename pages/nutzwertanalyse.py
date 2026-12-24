@@ -55,7 +55,7 @@ with ergebnis:
 gestaltung.abschnitt("Punkte je Kriterium")
 gestaltung.tabelle(
     [Spalte("Lieferant")]
-    + [Spalte(f"{oberflaeche.KRITERIEN[k]} ({prozente[k]} %)", True) for k in kalk.STANDARD_GEWICHTE]
+    + [Spalte(f"{oberflaeche.KRITERIEN[k]} ({prozente[k]} %)", True, neben=k != "preis") for k in kalk.STANDARD_GEWICHTE]
     + [Spalte("Nutzwert", True, "Nutzwert")],
     [
         [n.kalkulation.angebot.lieferant] + [f.zahl(n.punkte[k], 2) for k in kalk.STANDARD_GEWICHTE]
@@ -79,7 +79,7 @@ st.plotly_chart(
         werte=[n.gesamt for n in nutzwerte],
         farben=szenario.farben,
         beschriftung=lambda wert: f"{f.zahl(wert, 2)} Punkte",
-        obergrenze=kalk.MAX_PUNKTE * 1.15,
+        obergrenze=kalk.MAX_PUNKTE * 1.4,
     ),
     width="stretch", config=diagramme.EINSTELLUNGEN,
 )
@@ -96,7 +96,7 @@ if "qualitaet_meldung" in st.session_state:
 heute = {a.lieferant_id: a.punkte_qualitaet for a in szenario.angebote}
 vorschlag = {i: round(kalk.qualitaetspunkte(quoten[i]), 2) for i in heute if i in quoten}
 gestaltung.tabelle(
-    [Spalte("Lieferant"), Spalte("Reklamationsquote", True, "Reklamationsquote"),
+    [Spalte("Lieferant"), Spalte("Reklamationsquote", True, "Reklamationsquote", neben=True),
      Spalte("Punkte Qualität heute", True), Spalte("Vorschlag", True)],
     [
         [a.lieferant, f.prozent(quoten[a.lieferant_id], 2) if a.lieferant_id in quoten else "keine Erfahrung",

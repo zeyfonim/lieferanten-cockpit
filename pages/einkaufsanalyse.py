@@ -82,9 +82,11 @@ tage = verzug.set_index("lieferant_id")["verzug_durchschnitt"]
 quote = reklamation.set_index("lieferant_id")["reklamationsquote"]
 gestaltung.tabelle(
     [
-        Spalte("Lieferant"), Spalte("Bestellungen", True), Spalte("Anteil Bestellungen", True),
-        Spalte("Volumen", True), Spalte("Anteil Volumen", True), Spalte("Lieferverzug (Tage)", True, "Lieferverzug"),
-        Spalte("Reklamationsquote", True, "Reklamationsquote"),
+        Spalte("Lieferant"), Spalte("Bestellungen", True, neben=True),
+        Spalte("Anteil Bestellungen", True, neben=True),
+        Spalte("Volumen", True), Spalte("Anteil Volumen", True), 
+        Spalte("Lieferverzug (Tage)", True, "Lieferverzug", neben=True),
+        Spalte("Reklamationsquote", True, "Reklamationsquote", neben=True),
     ],
     [
         [z.lieferant, f.zahl(z.bestellungen), f.prozent(z.anteil_bestellungen, 0), f.euro(z.volumen_eur),

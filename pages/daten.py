@@ -15,6 +15,9 @@ TITEL = {"lieferanten": "Lieferanten", "artikel": "Artikel", "angebote": "Angebo
 EINZAHL = {"lieferanten": "Lieferant", "artikel": "Artikel", "angebote": "Angebot", "staffelpreise": "Staffelpreis",
            "bestellungen": "Bestellung"}
 ZEILEN_JE_SEITE = 25
+# Auf dem Telefon zuerst sichtbar, der Rest nach einem Klick unter der Tabelle
+HAUPTSPALTEN = {"name", "land", "lieferzeit_tage", "zollsatz", "lieferant_id", "artikel_id", "angebot_id",
+                "preis", "waehrung", "ab_menge", "bestelldatum", "menge"}
 TABELLEN_ART = {name: spalte.art for spalten in TABELLEN.values() for name, spalte in spalten.items()}
 NEU = "__neu__"
 STARTWERTE = {"ist_eu": 1, "waehrung": "EUR", "skonto": 0, "zollsatz": 0, "importfracht_fix": 0,
@@ -59,14 +62,18 @@ def spalten_der(tabelle: str) -> list[str]:
     return [s for s in TABELLEN[tabelle] if not ohne_id or s not in pflege.schluessel(tabelle)]
 
 
+def kopfspalte(name: str) -> Spalte:
+    return Spalte(pflege.BEZEICHNUNG[name], TABELLEN_ART[name] in ("zahl", "ganzzahl"), neben=name not in HAUPTSPALTEN)
+
+
 def tabelle_anzeigen(tabelle: str, zeilen: list[dict], namen: dict[str, dict[str, str]]) -> None:
     spalten = spalten_der(tabelle)
     # Die drei Punktzahlen teilen sich eine Spalte, sonst passt die Tabelle nicht in schmale Fenster.
     punkte = [s for s in spalten if s.startswith("punkte_")]
     einzeln = [s for s in spalten if s not in punkte]
     gestaltung.tabelle(
-        [Spalte(pflege.BEZEICHNUNG[s], TABELLEN_ART[s] in ("zahl", "ganzzahl")) for s in einzeln]
-        + ([Spalte("Punkte Lieferzeit / Qualität / Risiko", True)] if punkte else []),
+        [kopfspalte(s) for s in einzeln]
+        + ([Spalte("Punkte Lieferzeit / Qualität / Risiko", True, neben=True)] if punkte else []),
         [
             [zelle(z[s], s, namen) for s in einzeln]
             + ([" / ".join(zelle(z[s], s, namen) for s in punkte)] if punkte else [])
@@ -116,7 +123,7 @@ def bestellungen_anzeigen(zeilen: list[dict], namen: dict[str, dict[str, str]]) 
     nummer = st.session_state.get(f"seite_{ort}", 1)
     sichtbar = zeilen[(nummer - 1) * ZEILEN_JE_SEITE: nummer * ZEILEN_JE_SEITE]
     klick = gestaltung.tabelle_mit_seiten(
-        [Spalte(pflege.BEZEICHNUNG[s], TABELLEN_ART[s] in ("zahl", "ganzzahl")) for s in spalten],
+        [kopfspalte(s) for s in spalten],
         [[zelle(z[s], s, namen) for s in spalten] for z in sichtbar],
         (spalten.index(nach), absteigend), key="tabelle_bestellungen",
     )
@@ -172,8 +179,9 @@ def formular(
     with st.form(f"formular_{tabelle}_{auswahl}_{runde}"):
         eingaben = {} if neu else {s: pflege.eingabetext(s, start[s]) for s in schluessel}
         felder = [s for s in TABELLEN[tabelle] if neu or s not in schluessel]
-        spalten = st.columns(3)
         for i, name in enumerate(felder):
+            if i % 3 == 0:  # je Reihe neue Spalten, sonst stimmt auf dem Telefon die Reihenfolge nicht
+                spalten = st.columns(3)
             platz, key = spalten[i % 3], f"feld_{tabelle}_{auswahl}_{name}_{runde}"
             ist_id = tabelle in pflege.ID_BEZEICHNUNG and name in schluessel
             titel = pflege.ID_BEZEICHNUNG[tabelle] if ist_id else pflege.BEZEICHNUNG[name]

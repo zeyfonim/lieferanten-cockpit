@@ -89,7 +89,7 @@ def kostenaufbau(kalkulationen: list[kalk.Kalkulation]) -> go.Figure:
         )
     hoechster = max(k.einstandspreis for k in kalkulationen)
     fig.update_layout(barmode="stack")
-    fig.update_xaxes(range=[0, hoechster * 1.12], tickformat=",.2f", ticksuffix=" €", nticks=7,
+    fig.update_xaxes(range=[0, hoechster * 1.2], tickformat=",.2f", ticksuffix=" €", nticks=7,
                      title="Euro je Stück")
     _achse_lieferanten(fig, ids, namen)
     return _stil(fig, 130 + 46 * len(kalkulationen), legende=True)
@@ -159,12 +159,12 @@ def preis_nach_menge(
         )
         # Unter dem günstigsten Preis verläuft keine Linie, dort stört die Beschriftung nicht.
         # Liegen zwei Punkte eng beieinander, rückt die zweite Beschriftung eine Zeile tiefer.
-        tiefer = i > 0 and bereich.von / wechsel[i - 1].von < 1.6 and not tiefer
+        tiefer = i > 0 and bereich.von / wechsel[i - 1].von < 2.3 and not tiefer
         # Folgt gleich der nächste Punkt, steht die Beschriftung links davon, um keine Linie zu verdecken.
         eng = i + 1 < len(wechsel) and wechsel[i + 1].von / bereich.von < 1.6
         fig.add_annotation(
             xanchor="right" if eng else "center", xshift=8 if eng else 0,
-            x=math.log10(bereich.von), y=hoehe, yshift=-32 if tiefer else -16, showarrow=False,
+            x=math.log10(bereich.von), y=hoehe, yshift=-36 if tiefer else -16, showarrow=False,
             text=f"ab {f.zahl(bereich.von)}", bgcolor="rgba(255,255,255,0.8)", borderpad=1,
         )
     fig.add_vline(x=menge, line=dict(color=TEXT_LEISE, width=1, dash="dash"))
@@ -233,9 +233,9 @@ def volumen_je_monat(
     fig.update_layout(barmode="stack")
     # Bei langen Zeiträumen nur jeden zweiten, dritten ... Monat beschriften
     gezeigt = monate[:: math.ceil(len(monate) / 12)]
-    fig.update_xaxes(
-        type="category", showgrid=False, tickangle=0, tickvals=gezeigt,
-        ticktext=[f.monat(m).replace(" ", "<br>") for m in gezeigt],
-    )
+    # Das Jahr steht nur dort, wo es wechselt. Reicht der Platz nicht, dreht Plotly die Beschriftung.
+    texte = [f.monat(m).replace(" ", "<br>") if i == 0 or m[:4] != gezeigt[i - 1][:4] else f.monat(m).split()[0]
+             for i, m in enumerate(gezeigt)]
+    fig.update_xaxes(type="category", showgrid=False, autotickangles=[0, 90], tickvals=gezeigt, ticktext=texte)
     fig.update_yaxes(tickformat=",.0f", ticksuffix=" €", title="Einkaufsvolumen", nticks=6)
     return _stil(fig, 360, legende=True)

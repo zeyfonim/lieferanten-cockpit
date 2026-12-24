@@ -54,7 +54,7 @@ if entscheidung and not entscheidung.favoriten:
     }
     gestaltung.tabelle(
         [Spalte("Kriterium"), Spalte("Bester Lieferant"), Spalte("Ergebnis", True),
-         Spalte("Mehrkosten dieser Bestellung", True)],
+         Spalte("Mehrkosten dieser Bestellung", True, neben=True)],
         [
             [auswertung.KRITERIEN[name], auswertung.namen(k.angebot for k in beste), ergebnis[name](beste[0]),
              f.euro(entscheidung.mehrkosten(beste[0]))]
@@ -80,10 +80,10 @@ def angebotspreis(k: kalk.Kalkulation) -> str | Zelle:
 
 gestaltung.tabelle(
     [
-        Spalte("Lieferant"), Spalte("Angebot", True), Spalte("Einstandspreis", True, "Einstandspreis"),
-        Spalte("Risikobereinigter Preis", True, "Risikobereinigter Preis"),
-        Spalte("Gesamtkosten", True), Spalte("Nutzwert", True, "Nutzwert"), Spalte("Lieferzeit (Tage)", True),
-        Spalte("Mindestmenge", True, "Mindestmenge"),
+        Spalte("Lieferant"), Spalte("Angebot", True, neben=True), Spalte("Einstandspreis", True, "Einstandspreis"),
+        Spalte("Risikobereinigter Preis", True, "Risikobereinigter Preis", neben=True),
+        Spalte("Gesamtkosten", True, neben=True), Spalte("Nutzwert", True, "Nutzwert"),
+        Spalte("Lieferzeit (Tage)", True, neben=True), Spalte("Mindestmenge", True, "Mindestmenge", neben=True),
     ],
     [
         [
@@ -155,8 +155,9 @@ with st.expander("So entsteht der risikobereinigte Preis"):
             "–" if quote is None else f.euro(risiko[k.angebot.lieferant_id], 4),
         ])
     gestaltung.tabelle(
-        [Spalte("Lieferant"), Spalte("Einstandspreis", True), Spalte("Reklamationsquote", True, "Reklamationsquote"),
-         Spalte("Lieferzeit (Tage)", True), Spalte("Zinszuschlag", True), Spalte("Risikobereinigter Preis", True)],
+        [Spalte("Lieferant"), Spalte("Einstandspreis", True), Spalte("Reklamationsquote", True, "Reklamationsquote", neben=True),
+         Spalte("Lieferzeit (Tage)", True, neben=True), Spalte("Zinszuschlag", True, neben=True),
+         Spalte("Risikobereinigter Preis", True)],
         zeilen, farben=[szenario.farben[k.angebot.lieferant_id] for k in sortiert], sortierbar=True,
     )
 
@@ -174,7 +175,7 @@ with st.expander("Rechenweg Schritt für Schritt"):
         ("Info: Einfuhrumsatzsteuer", "19 % × Gesamtkosten, nicht im Einstandspreis", "einfuhrumsatzsteuer", 2),
     ]
     gestaltung.tabelle(
-        [Spalte("Schritt"), Spalte("Formel")] + [Spalte(k.angebot.lieferant, True) for k in kalkulationen],
+        [Spalte("Schritt"), Spalte("Formel", neben=True)] + [Spalte(k.angebot.lieferant, True) for k in kalkulationen],
         [
             [schritt, formel] + [f.euro(getattr(k, feld), genauigkeit) for k in kalkulationen]
             for schritt, formel, feld, genauigkeit in schritte

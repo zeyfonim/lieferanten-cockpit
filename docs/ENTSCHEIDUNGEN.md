@@ -25,7 +25,8 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - Menge, Kurs und die Formularfelder sind Textfelder, weil das Zahlenfeld von Streamlit nur einen Dezimalpunkt kennt. So sind `1,15` und `5.000` möglich.
 - Die Kostenbausteine haben Töne der Akzentfarbe, damit sie nicht mit den Lieferantenfarben verwechselt werden.
 - Nur helles Design.
-- Tabellen sind eigenes HTML statt `st.dataframe`. Nur so passen sie bei 1024 px in die Breite und stehen Zahlen rechtsbündig. Sortiert wird mit einem kleinen eigenen Skript (`assets/sortieren.js`).
+- Tabellen sind eigenes HTML statt `st.dataframe`. Nur so passen sie bei 1024 px in die Breite und stehen Zahlen rechtsbündig. Sortiert wird mit einem kleinen eigenen Skript (`assets/tabellen.js`).
+- Auf dem Telefon zeigen Tabellen zuerst die wichtigsten Spalten. „Alle Angaben zeigen“ öffnet den Rest als Karten. Passt eine Tabelle trotzdem nicht, weisen ein Hinweis und ein Schatten am Rand auf das seitliche Verschieben hin.
 - Jeder Lieferant bekommt beim Anlegen eine Farbnummer in `lieferant_farben`. Die Farbe bleibt gleich, auch wenn Filter oder Rangfolge sich ändern. Reichen die Farben nicht, sind weitere Lieferanten grau. Der Name steht immer dabei.
 - Bei gesetztem Filter heißt es „In dieser Auswahl steht …“, weil sich die Anteile nur auf die Auswahl beziehen.
 

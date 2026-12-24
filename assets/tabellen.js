@@ -1,4 +1,5 @@
-// Sortiert Tabellen per Klick auf den Spaltenkopf: aufsteigend, absteigend, ursprüngliche Reihenfolge.
+// 1. Meldet dem Stylesheet, welche Tabelle breiter ist als ihr Rahmen (Klasse lc-breit).
+// 2. Sortiert Tabellen per Klick auf den Spaltenkopf: aufsteigend, absteigend, ursprüngliche Reihenfolge.
 // Streamlit zeichnet Tabellen nach jeder Eingabe neu. Deshalb merkt sich dieses Skript die Sortierung
 // je Tabelle und stellt sie wieder her. Tabellen mit mehreren Seiten sortiert Python.
 (() => {
@@ -51,8 +52,21 @@
   document.addEventListener("click", klick);
   document.addEventListener("keydown", klick);
 
-  // Neu gezeichnete Tabellen haben noch keine nummerierten Zeilen.
+  // Meldet sich auch, wenn ein Bereich aufgeklappt oder das Fenster schmaler wird.
+  const breite = new ResizeObserver((eintraege) => {
+    for (const { target } of eintraege) {
+      const rahmen = target.closest(".lc-rahmen");
+      rahmen?.classList.toggle("lc-breit", rahmen.querySelector("table").offsetWidth > rahmen.clientWidth + 1);
+    }
+  });
+
+  // Neu gezeichnete Tabellen haben noch keine nummerierten Zeilen und werden noch nicht beobachtet.
   new MutationObserver(() => {
+    document.querySelectorAll(".lc-rahmen:not([data-beobachtet])").forEach((rahmen) => {
+      rahmen.dataset.beobachtet = "";
+      breite.observe(rahmen);
+      breite.observe(rahmen.querySelector("table"));
+    });
     document.querySelectorAll(TABELLEN).forEach((tabelle) => {
       const zeile = tabelle.tBodies[0]?.rows[0];
       if (zeile && zeile.dataset.platz === undefined && gemerkt[name(tabelle)]) anwenden(tabelle);

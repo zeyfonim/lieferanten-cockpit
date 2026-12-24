@@ -67,7 +67,7 @@ def kipppunkt(punkt: kalk.Kipppunkt | None, richtung: str, jetzt: float) -> str 
 
 
 gestaltung.tabelle(
-    [Spalte("Größe"), Spalte("Jetzt", ist_zahl=True), Spalte("Wenn sie sinkt"), Spalte("Wenn sie steigt")],
+    [Spalte("Größe"), Spalte("Jetzt", ist_zahl=True, neben=True), Spalte("Wenn sie sinkt"), Spalte("Wenn sie steigt")],
     [
         [name, heute, kipppunkt(darunter, "unter", jetzt), kipppunkt(darueber, "über", jetzt)]
         for name, jetzt, heute, (darunter, darueber) in kipppunkte
@@ -194,8 +194,8 @@ with st.expander("Vergleich mit dem Basisszenario"):
     stellen = f.stellen(*([alt.einstandspreis, neu.einstandspreis] for alt, neu in zip(basis, kalkulationen)))
     gestaltung.tabelle(
         [Spalte("Lieferant"), Spalte("Preis Basis", True, "Einstandspreis"),
-         Spalte("Preis jetzt", True, "Einstandspreis"), Spalte("Änderung", True), Spalte("Änderung in %", True),
-         Spalte("Lieferbar")],
+         Spalte("Preis jetzt", True, "Einstandspreis"), Spalte("Änderung", True, neben=True),
+         Spalte("Änderung in %", True, neben=True), Spalte("Lieferbar", neben=True)],
         [
             [neu.angebot.lieferant, f.euro(alt.einstandspreis, stellen), f.euro(neu.einstandspreis, stellen),
              f.mit_vorzeichen(neu.einstandspreis - alt.einstandspreis, f.euro, stellen),

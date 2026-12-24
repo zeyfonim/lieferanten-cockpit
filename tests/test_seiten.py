@@ -515,3 +515,10 @@ def test_uebersicht_titel_nennt_einsparung_oder_ueberblick():
         conn.commit()
     ohne = texte(seite("uebersicht"))
     assert "Mögliche Einsparung" not in ohne and "Kein Lieferant ist bei allen Artikeln am günstigsten." in ohne
+
+
+def test_formularfelder_stehen_auf_dem_telefon_in_der_richtigen_reihenfolge():
+    # Schmal stapelt Streamlit die Spalten. Die Reihenfolge im Seitenaufbau muss deshalb stimmen.
+    beschriftungen = [e.label for e in seite("daten").main if e.type in ("text_input", "selectbox")]
+    anfang = beschriftungen.index("Lieferanten-ID")
+    assert beschriftungen[anfang:anfang + 4] == ["Lieferanten-ID", "Name", "Land", "In der EU"]
