@@ -64,3 +64,25 @@ def test_szenarien_sieger_wechselt():
 @pytest.mark.parametrize("kurs", ["0,80", "1,60"])
 def test_szenarien_extremwerte(menge, kurs):
     seite("szenarien", wert_menge=menge, wert_kurs=kurs, wert_fracht=5.0)
+
+
+def test_nutzwertanalyse():
+    assert "Nordkabel GmbH hat mit 9,37 von 10 Punkten" in texte(seite("nutzwertanalyse"))
+
+
+def test_nutzwertanalyse_zeigt_fehler_statt_ergebnis():
+    test = seite("nutzwertanalyse", wert_gewicht_preis=60)
+    assert "110 %" in test.error[0].value
+    assert not test.info and not test.dataframe
+
+
+def test_einkaufsanalyse():
+    test = seite("einkaufsanalyse")
+    assert len(test.code) == 4
+    assert all("SELECT" in c.value for c in test.code)
+
+
+def test_einkaufsanalyse_ohne_bestellungen():
+    with datenbank.verbindung() as conn:
+        datenbank.tabellen_ersetzen(conn, {"bestellungen": []})
+    assert "noch keine Bestellungen" in texte(seite("einkaufsanalyse"))
