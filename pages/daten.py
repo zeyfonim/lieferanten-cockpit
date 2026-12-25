@@ -314,7 +314,7 @@ runde = st.session_state.get("daten_runde", 0)
 with datenbank.verbindung() as conn:
     ansicht = st.segmented_control(
         "Bereich", [*TITEL, "import"], format_func=lambda x: TITEL.get(x, "Import & Sicherung"), label_visibility="collapsed",
-        key=oberflaeche.merken("ansicht", "lieferanten", erlaubt=[*TITEL, "import"]),
+        key=oberflaeche.merken("ansicht", "lieferanten", erlaubt=[*TITEL, "import"]), required=True,
     )
     lieferanten = datenbank.abfrage(conn, "tabelle_lieferanten").set_index("lieferant_id")["name"].to_dict()
     namen = {"lieferant_id": lieferanten, "artikel_id": oberflaeche.artikelnamen(conn)}

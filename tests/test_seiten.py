@@ -330,6 +330,13 @@ def test_lieferant_anlegen_aendern_loeschen():
     assert (zeile["land"], zeile["skonto"], zeile["lieferung_abwicklung_fix"]) == ("Schweiz", 0.025, 1234.56)
 
 
+def test_bereich_laesst_sich_nicht_abwaehlen():
+    """Sonst springt die Seite beim Klick auf den offenen Bereich zurück zu den Lieferanten."""
+    bereich = seite("daten", wert_ansicht="import").get("button_group")[0]
+    assert bereich.proto.required
+    assert bereich.value == "import"
+
+
 def test_loeschen_warnt_vor_abhaengigen_daten():
     test = seite("daten")
     test.selectbox[0].select("L1").run()
