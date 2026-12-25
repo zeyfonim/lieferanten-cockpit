@@ -27,7 +27,7 @@ def erstellen(
 ) -> bytes:
     """zuverlaessigkeit: die Zeilen aus auswertung.sammel_zuverlaessigkeit()."""
     angaben = (artikel, mengen, kurs, frachtfaktor, beste, summe_einzeln, alternativen, zuverlaessigkeit,
-               datum or date.today())
+               datum or f.heute())
     # Etwas kleinere Schrift, wenn der Bericht damit auf eine Seite passt. Sonst mehrere Seiten in normaler Größe.
     for groesse in (1.0, 0.92, 0.84):
         pdf = _bericht(groesse, *angaben)

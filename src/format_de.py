@@ -1,7 +1,8 @@
 """Deutsche Schreibweise für Zahlen, Währung und Datum: anzeigen und einlesen."""
 
 import re
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 MONATE = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 MONATE_LANG = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
@@ -63,6 +64,11 @@ def mit_vorzeichen(wert: float, formatierung, *argumente) -> str:
     text = formatierung(wert, *argumente)
     ist_null = not re.search(r"[1-9]", text)
     return text if wert < 0 or ist_null else f"+{text}"
+
+
+def heute(jetzt: datetime | None = None) -> date:
+    """Das Datum in Deutschland. Der Server der Online-Demo rechnet in UTC und wäre nachts noch beim Vortag."""
+    return (jetzt or datetime.now(UTC)).astimezone(ZoneInfo("Europe/Berlin")).date()
 
 
 def datum(iso_text: str) -> str:

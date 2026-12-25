@@ -1,3 +1,6 @@
+from datetime import UTC, date, datetime
+from pathlib import Path
+
 import pytest
 
 from src import format_de as f
@@ -10,6 +13,22 @@ def test_anzeige():
     assert f.prozent(0.0665) == "6,7 %"
     assert f.datum("2026-12-24") == "24.12.2026"
     assert f.monat("2026-03") == "Mär 2026"
+
+
+@pytest.mark.parametrize("utc, erwartet", [
+    (datetime(2026, 12, 24, 22, 59, tzinfo=UTC), date(2026, 12, 24)),
+    (datetime(2026, 12, 24, 23, 0, tzinfo=UTC), date(2026, 12, 25)),  # Winterzeit: eine Stunde voraus
+    (datetime(2026, 6, 30, 21, 59, tzinfo=UTC), date(2026, 6, 30)),
+    (datetime(2026, 6, 30, 22, 0, tzinfo=UTC), date(2026, 7, 1)),  # Sommerzeit: zwei Stunden voraus
+])
+def test_heute_nach_deutscher_zeit(utc, erwartet):
+    assert f.heute(utc) == erwartet
+
+
+def test_niemand_nimmt_das_datum_des_servers():
+    ordner = Path(__file__).parent.parent
+    for datei in [*ordner.glob("*.py"), *ordner.glob("src/*.py"), *ordner.glob("pages/*.py")]:
+        assert "date.today()" not in datei.read_text(encoding="utf-8"), datei.name
 
 
 def test_stellen_nur_wenn_noetig():

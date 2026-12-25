@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date
 
 from src import datenbank
+from src import format_de as f
 
 FORMAT = "lieferanten-cockpit-sicherung"
 
@@ -23,7 +24,7 @@ def erstellen(conn: sqlite3.Connection, heute: date | None = None) -> bytes:
     inhalt = {
         "format": FORMAT,
         "version": datenbank.SCHEMA_VERSION,
-        "erstellt": (heute or date.today()).isoformat(),
+        "erstellt": (heute or f.heute()).isoformat(),
         "tabellen": {
             tabelle: datenbank.abfrage(conn, f"tabelle_{tabelle}").to_dict("records")
             for tabelle in datenbank.EINFUEGEN

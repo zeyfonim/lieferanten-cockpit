@@ -22,7 +22,7 @@ TABELLEN_ART = {name: spalte.art for spalten in TABELLEN.values() for name, spal
 NEU = "__neu__"
 STARTWERTE = {"ist_eu": 1, "waehrung": "EUR", "skonto": 0, "zollsatz": 0, "importfracht_fix": 0,
               "importfracht_je_stueck": 0, "lieferung_abwicklung_fix": 0, "mindestmenge": 1,
-              "verzug_tage": 0, "reklamation_stueck": 0, "bestelldatum": date.today().isoformat()}
+              "verzug_tage": 0, "reklamation_stueck": 0, "bestelldatum": f.heute().isoformat()}
 HINWEISE = {
     "skonto": gestaltung.GLOSSAR["Skonto"] + " Ohne Skonto: 0.",
     "zollsatz": "Wird nur bei Lieferanten außerhalb der EU berechnet. Zum Beispiel 4 für 4 %.",
@@ -285,7 +285,7 @@ def sichern(conn, runde: int) -> None:
     st.write("Die Sicherung enthält alle Tabellen mit Staffelpreisen, Bestellungen und gespeicherten Szenarien in "
              "einer Datei. Beim Wiederherstellen ersetzt sie **alle** heutigen Daten.")
     st.download_button("Sicherung herunterladen", sicherung.erstellen(conn), mime="application/json",
-                       file_name=f"Lieferanten-Cockpit_Sicherung_{date.today().isoformat()}.json", on_click="ignore")
+                       file_name=f"Lieferanten-Cockpit_Sicherung_{f.heute().isoformat()}.json", on_click="ignore")
     datei = st.file_uploader("Aus einer Sicherung wiederherstellen (.json)", type=["json"], key=f"sicherung_{runde}")
     if datei is None:
         return

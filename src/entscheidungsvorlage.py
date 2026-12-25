@@ -183,7 +183,7 @@ def erstellen(
     genannt = {beste[0].angebot.lieferant_id for beste in entscheidung.kriterien.values()}
     gezeigt = sorted(alle, key=lambda k: k.angebot.lieferant_id not in genannt)[:MAX_LIEFERANTEN]
     gezeigt = [k for k in alle if k in gezeigt]
-    datum = datum or date.today()
+    datum = datum or f.heute()
     bereiche = [b for b in kalk.mengenbereiche([k.angebot for k in kalkulationen], kurs, frachtfaktor) if b.sieger]
     prozent = {name: f.prozent(wert, 0) for name, wert in gewichte.items()}
     annahmen = [
