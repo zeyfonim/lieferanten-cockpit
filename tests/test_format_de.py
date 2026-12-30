@@ -27,7 +27,7 @@ def test_heute_nach_deutscher_zeit(utc, erwartet):
 
 def test_niemand_nimmt_das_datum_des_servers():
     ordner = Path(__file__).parent.parent
-    for datei in [*ordner.glob("*.py"), *ordner.glob("src/*.py"), *ordner.glob("pages/*.py")]:
+    for datei in [*ordner.glob("*.py"), *ordner.glob("src/*.py"), *ordner.glob("seiten/*.py")]:
         assert "date.today()" not in datei.read_text(encoding="utf-8"), datei.name
 
 

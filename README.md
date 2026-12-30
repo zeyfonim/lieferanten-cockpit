@@ -94,7 +94,7 @@ Die Umgebungsvariable hat Vorrang. Ohne `DEMO_MODUS` nutzen alle dieselbe Datei 
 ## Architektur
 
 ```
-Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulation.py ─> auswertung.py ─> pages/
+Excel/CSV ─> import_excel.py ─> SQLite ─> sql/abfragen/*.sql ─> kalkulation.py ─> auswertung.py ─> seiten/
 Formular ──> pflege.py ─────┘  (schema.sql)                       (Formeln)          (Aussagen)       ├> export_excel.py
               (prüfen)                                                                                └> entscheidungsvorlage.py
 ```
@@ -102,7 +102,7 @@ Formular ──> pflege.py ─────┘  (schema.sql)                     
 | Datei | Aufgabe |
 |---|---|
 | `app.py` | Start und Navigation |
-| `pages/` | Seiten, ohne Geschäftslogik |
+| `seiten/` | Seiten, ohne Geschäftslogik |
 | `src/kalkulation.py` | alle Formeln als reine Funktionen |
 | `src/sammelbestellung.py` | beste Verteilung mehrerer Artikel |
 | `src/bestellmenge.py` | optimale Bestellmenge je Lieferant |

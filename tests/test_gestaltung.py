@@ -32,7 +32,7 @@ def test_karten_kennen_die_spaltennamen_und_maskieren_sie():
 
 def test_jede_breite_tabelle_hat_nebenspalten():
     """Mehr als vier feste Spalten passen nicht auf ein Telefon."""
-    for seite in (ORDNER / "pages").glob("*.py"):
+    for seite in (ORDNER / "seiten").glob("*.py"):
         for liste in re.findall(r"gestaltung\.tabelle\(\s*\[(.*?)\],\n", seite.read_text(encoding="utf-8"), flags=re.S):
             anzahl = liste.count("Spalte(")
             assert anzahl - liste.count("neben=") <= 4, f"{seite.name}: {liste[:80]}"

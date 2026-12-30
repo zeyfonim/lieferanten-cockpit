@@ -17,7 +17,7 @@ def test_datenbank(tmp_path, monkeypatch):
 
 
 def seite(name, **zustand):
-    test = AppTest.from_file(f"../pages/{name}.py", default_timeout=20)
+    test = AppTest.from_file(f"../seiten/{name}.py", default_timeout=20)
     for schluessel, wert in zustand.items():
         test.session_state[schluessel] = wert
     test.run()

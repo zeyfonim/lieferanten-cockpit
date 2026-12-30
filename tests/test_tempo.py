@@ -59,7 +59,7 @@ def grosse_datenbank(tmp_path_factory):
 ])
 def test_seite_ist_schnell(grosse_datenbank, monkeypatch, name, zustand):
     monkeypatch.setattr(datenbank, "DB_PFAD", grosse_datenbank)
-    test = AppTest.from_file(f"../pages/{name}.py", default_timeout=30)
+    test = AppTest.from_file(f"../seiten/{name}.py", default_timeout=30)
     for schluessel, wert in zustand.items():
         test.session_state[schluessel] = wert
     start = time.perf_counter()

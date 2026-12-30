@@ -88,6 +88,10 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 - **ruff:** Drei Regeln sind aus, die Gründe stehen in `ruff.toml`.
 - **pip-audit am 25.12.2026:** ein Fund, Pillow 13.0.0 (CVE-2026-137940), noch ohne korrigierte Version. Betroffen ist nur die Funktion `ImageMath`. Weder die App noch Streamlit oder fpdf2 benutzen sie.
 
+## Version 4.2
+
+- **Ordner `seiten/` statt `pages/`:** Einen Ordner `pages/` neben `app.py` hält Streamlit für sein altes automatisches Menü. War nach dem Serverstart die erste geöffnete Adresse nicht die Startseite, lief die Seite ohne `app.py`, also ohne Gestaltung, Navigation und Hinweis auf die Demodaten. Die Adressen sind gleich geblieben. Ein Test verhindert, dass der Ordner zurückkommt.
+
 ## Betrieb
 
 - `start.command` merkt sich die installierte `requirements.txt` in `.venv` und installiert nur bei Änderungen neu.

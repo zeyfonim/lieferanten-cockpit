@@ -45,15 +45,15 @@ with st.expander("Kurze Einführung in drei Schritten", key=offen, on_change="re
         ("1. Der Angebotspreis täuscht",
          auswertung.preisfalle_text(artikel[beispiel], falle[1], falle[2]) if falle else
          "Erst mit Fracht, Zoll, Skonto und Abwicklung zeigt sich, welcher Lieferant wirklich am günstigsten ist.",
-         "Im Vergleich ansehen", "pages/vergleich.py"),
+         "Im Vergleich ansehen", "seiten/vergleich.py"),
         ("2. Ab wann ändert sich das?",
          "Fixkosten verteilen sich bei großen Bestellungen auf mehr Stücke. „Szenarien“ zeigt, bei welcher Menge, "
          "welchem Dollarkurs und welcher Fracht ein anderer Lieferant günstiger wird.",
-         "Szenarien ansehen", "pages/szenarien.py"),
+         "Szenarien ansehen", "seiten/szenarien.py"),
         ("3. Mehrere Artikel zusammen bestellen",
          "Importfracht und Abwicklung fallen je Lieferant nur einmal an. „Sammelbestellung“ findet die günstigste "
          "Verteilung auf die Lieferanten.",
-         "Sammelbestellung ansehen", "pages/sammelbestellung.py"),
+         "Sammelbestellung ansehen", "seiten/sammelbestellung.py"),
     ]
     for spalte, (titel, text, knopf, ziel) in zip(st.columns(3), schritte):
         with spalte:

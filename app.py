@@ -10,13 +10,13 @@ st.set_page_config(page_title="Lieferanten-Cockpit", layout="wide")
 gestaltung.einrichten()
 
 seite = st.navigation([
-    st.Page("pages/uebersicht.py", title="Übersicht", default=True),
-    st.Page("pages/vergleich.py", title="Vergleich"),
-    st.Page("pages/sammelbestellung.py", title="Sammelbestellung"),
-    st.Page("pages/szenarien.py", title="Szenarien"),
-    st.Page("pages/nutzwertanalyse.py", title="Nutzwertanalyse"),
-    st.Page("pages/einkaufsanalyse.py", title="Einkaufsanalyse"),
-    st.Page("pages/daten.py", title="Daten"),
+    st.Page("seiten/uebersicht.py", title="Übersicht", default=True),
+    st.Page("seiten/vergleich.py", title="Vergleich"),
+    st.Page("seiten/sammelbestellung.py", title="Sammelbestellung"),
+    st.Page("seiten/szenarien.py", title="Szenarien"),
+    st.Page("seiten/nutzwertanalyse.py", title="Nutzwertanalyse"),
+    st.Page("seiten/einkaufsanalyse.py", title="Einkaufsanalyse"),
+    st.Page("seiten/daten.py", title="Daten"),
 ])
 if demo.aktiv():
     gestaltung.hinweiszeile("Demodaten", demo.HINWEIS)
