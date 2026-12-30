@@ -91,6 +91,8 @@ Kleine Unklarheiten in der Spezifikation und die gewählte, möglichst einfache 
 ## Version 4.2
 
 - **Ordner `seiten/` statt `pages/`:** Einen Ordner `pages/` neben `app.py` hält Streamlit für sein altes automatisches Menü. War nach dem Serverstart die erste geöffnete Adresse nicht die Startseite, lief die Seite ohne `app.py`, also ohne Gestaltung, Navigation und Hinweis auf die Demodaten. Die Adressen sind gleich geblieben. Ein Test verhindert, dass der Ordner zurückkommt.
+- **Projektseite in `web/`:** Eine HTML-Datei ohne Generator, Skripte und fremde Schriften. Die Content-Security-Policy erlaubt nur eigene Bilder. Die Zahlen stehen fest im Text, `tests/test_web.py` rechnet sie nach und schlägt fehl, wenn sie nicht mehr zur App passen.
+- **Bilder der Projektseite** gibt es in zwei Fassungen, breit und fürs Telefon. Ein verkleinertes Bild vom Rechner wäre auf dem Telefon nicht lesbar. Wie die App sind sie nur hell, im dunklen Design etwas gedämpft.
 
 ## Betrieb
 

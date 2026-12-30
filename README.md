@@ -1,6 +1,8 @@
 # Lieferanten-Cockpit
 
-**Online-Demo:** [lieferantenvergleich.streamlit.app](https://lieferantenvergleich.streamlit.app/)
+**Projekt in 30 Sekunden:** [zeyfonim.github.io/lieferanten-cockpit](https://zeyfonim.github.io/lieferanten-cockpit/)
+<br>**Online-Demo:** [lieferantenvergleich.streamlit.app](https://lieferantenvergleich.streamlit.app/)
+<br>Nach einer Pause bitte auf „Yes, get this app back up!“ klicken, der Start dauert etwa eine halbe Minute.
 
 Vergleicht Angebote nach dem, was ein Stück im Lager wirklich kostet: mit Fracht, Zoll, Skonto und Abwicklung.
 <br>Empfiehlt einen Lieferanten nach Preis, Risiko und Nutzwert und zeigt, ab wann die Empfehlung kippt.
@@ -71,7 +73,7 @@ Tests und Codeprüfung brauchen ein paar Pakete mehr:
 .venv/bin/ruff check .
 ```
 
-Zwei Tests rechnen die Excel-Berichte mit LibreOffice nach. Ohne LibreOffice werden sie übersprungen. Kein Test braucht Internet. `.github/workflows/tests.yml` führt beides bei jedem Push auf GitHub aus, mit Python 3.12 und 3.13.
+Zwei Tests rechnen die Excel-Berichte mit LibreOffice nach. Ohne LibreOffice werden sie übersprungen. Kein Test braucht Internet. `.github/workflows/tests.yml` führt beides bei jedem Push auf GitHub aus, mit Python 3.12 und 3.13. `.github/workflows/pages.yml` veröffentlicht die Projektseite, wenn sich `web/` auf `main` ändert.
 
 ## Online-Demo
 
@@ -120,7 +122,8 @@ Formular ──> pflege.py ─────┘  (schema.sql)                     
 | `src/demodaten.py` | liest diese Blätter und ordnet die Spalten der Datenbank zu |
 | `src/oberflaeche.py`, `src/diagramme.py`, `src/format_de.py` | gemeinsame Eingaben, Diagramme, deutsches Format |
 | `sql/schema.sql`, `sql/abfragen/` | Tabellen und Abfragen, eine Geschäftsfrage pro Datei |
-| `tests/` | Kontrollwerte, SQL, Import, Export, Seiten |
+| `web/` | Projektseite für GitHub Pages, eine HTML-Datei mit Bildern |
+| `tests/` | Kontrollwerte, SQL, Import, Export, Seiten, Zahlen der Projektseite |
 
 Python, Streamlit, Plotly, pandas, openpyxl, fpdf2, requests, SQLite ohne ORM, pytest, ruff. Schriften im PDF: Source Sans unter der SIL Open Font License (`assets/schriften/LICENSE.txt`), für chinesische, japanische und koreanische Zeichen Droid Sans Fallback unter der Apache License 2.0 (`assets/schriften/LICENSE-DroidSansFallback.txt`).
 

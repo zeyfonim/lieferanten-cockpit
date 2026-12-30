@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Die Seite lädt nur eigene Bilder: keine Skripte, keine fremden Schriften, keine Tracker. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Lieferanten-Cockpit: Was kostet ein Stück im Lager wirklich?</title>
+<meta name="description" content="Lieferanten-Cockpit zeigt kleinen Firmen, was ein Stück mit Fracht, Zoll und Abwicklung wirklich kostet und bei wem sie am besten bestellen.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231f4e79'/%3E%3Cpath d='M4 12V8m4 4V4m4 8V6' stroke='white' stroke-width='2'/%3E%3C/svg%3E">
+<style>
+:root {
+  --akzent: #1f4e79; --knopf: #1f4e79; --text: #1c2430; --leise: #5b6573;
+  --linie: #dfe3e8; --flaeche: #f5f6f8; --grund: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --akzent: #9cc3e6; --knopf: #2f6ba3; --text: #e6e9ee; --leise: #a5afbc;
+    --linie: #333c48; --flaeche: #1c232d; --grund: #13181f;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--grund); color: var(--text); line-height: 1.55;
+  font-family: "Source Sans 3", "Source Sans Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+header, main > section, footer { max-width: 1080px; margin: 0 auto; padding: 2.5rem 1.25rem; }
+header { padding-top: 4rem; }
+main > section, footer { border-top: 1px solid var(--linie); }
+h1, h2, h3, p, ul, figure { margin: 0; }
+h1 { font-size: 1.15rem; color: var(--akzent); }
+h2 { font-size: 1.5rem; line-height: 1.3; text-wrap: balance; }
+h3 { font-size: 1.15rem; line-height: 1.35; text-wrap: balance; }
+p, li { max-width: 42rem; }
+h2 + *, h3 + * { margin-top: .6rem; }
+a { color: var(--akzent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--akzent); outline-offset: 3px; }
+.kern { font-size: clamp(1.6rem, 4.2vw, 2.3rem); font-weight: 700; line-height: 1.25; margin-top: .6rem; max-width: 50rem; text-wrap: balance; }
+.start { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 1.8rem; }
+.knopf {
+  background: var(--knopf); color: #fff; font-weight: 600; text-decoration: none;
+  padding: .75rem 1.4rem; border-radius: 6px;
+}
+.knopf:hover { text-decoration: underline; }
+.start a:last-child { padding: .6rem 0; }
+.leise { color: var(--leise); font-size: .95rem; margin-top: 1rem; }
+table { border-collapse: collapse; width: 100%; max-width: 42rem; margin-top: 1.4rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: .55rem 0; border-bottom: 1px solid var(--linie); font-weight: 400; }
+thead th { color: var(--leise); font-weight: 600; font-size: .95rem; vertical-align: bottom; }
+th + th, td { text-align: right; padding-left: 1rem; }
+td small { display: block; white-space: nowrap; font-weight: 400; color: var(--leise); font-size: .87rem; }
+tr.teuer td:last-child, tr.guenstig td:last-child { font-weight: 700; }
+figure { display: grid; gap: 1.2rem 2.5rem; margin-top: 2.2rem; }
+figure img { display: block; width: 100%; height: auto; border: 1px solid var(--linie); border-radius: 6px; }
+@media (min-width: 900px) { figure { grid-template-columns: 19rem 1fr; } }
+@media (prefers-color-scheme: dark) { figure img { filter: brightness(.9); } }
+ul { padding-left: 1.2rem; }
+li + li { margin-top: .5rem; }
+footer { padding-bottom: 4rem; }
+footer p + p { margin-top: .8rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Lieferanten-Cockpit</h1>
+  <p class="kern">Zeigt kleinen Firmen, was ein Stück im Lager wirklich kostet und bei welchem Lieferanten sie am besten bestellen.</p>
+  <div class="start">
+    <a class="knopf" href="https://lieferantenvergleich.streamlit.app/">Live-Demo starten</a>
+    <a href="https://github.com/zeyfonim/lieferanten-cockpit">Code auf GitHub</a>
+  </div>
+  <p class="leise">Die Demo läuft auf kostenlosem Hosting. Nach einer Pause bitte auf „Yes, get this app back up!“ klicken, der Start dauert etwa eine halbe Minute.</p>
+</header>
+
+<main>
+<section>
+  <h2>Das billigste Angebot war am Ende das teuerste</h2>
+  <p>1.000 USB-C-Kabel, drei Angebote. Shenzhen Connect hat mit 2,10 USD den niedrigsten Preis. Mit Fracht, Zoll und Abwicklung kostet ein Kabel im Lager aber 2,72 €, mehr als bei jedem anderen Lieferanten.</p>
+  <table>
+    <thead><tr><th scope="col">Lieferant</th><th scope="col">Angebot je Stück</th><th scope="col">Im Lager je Stück</th></tr></thead>
+    <tbody>
+      <tr class="teuer"><th scope="row">Shenzhen Connect</th><td>2,10 USD</td><td>2,72 €<small>am teuersten</small></td></tr>
+      <tr class="guenstig"><th scope="row">KabelPol</th><td>2,35 EUR</td><td>2,47 €<small>am günstigsten</small></td></tr>
+      <tr><th scope="row">Nordkabel GmbH</th><td>2,70 EUR</td><td>2,65 €<small>mit Skonto</small></td></tr>
+    </tbody>
+  </table>
+  <p class="leise">Gerechnet mit 1 EUR = 1,15 USD. Alle Lieferanten, Preise und Zollsätze sind erfunden.</p>
+</section>
+
+<section>
+  <h2>Was die App beantwortet</h2>
+  <figure>
+    <figcaption>
+      <h3>Bei wem bestellen?</h3>
+      <p>KabelPol liegt bei Preis und Risiko vorn, Nordkabel GmbH beim Nutzwert. Gibt es keinen klaren Sieger, sagt die App das und nennt den Aufpreis: hier 176,00 €.</p>
+    </figcaption>
+    <picture>
+      <source media="(max-width: 600px)" srcset="bilder/vergleich_schmal.png" width="726" height="732">
+      <img src="bilder/vergleich.png" width="1426" height="584" alt="Seite Vergleich: „Abwägung nötig“. KabelPol ist bei Preis und Risiko der beste Lieferant, Nordkabel GmbH beim Nutzwert mit 9,37 von 10 Punkten.">
+    </picture>
+  </figure>
+  <figure>
+    <figcaption>
+      <h3>Ab welcher Menge kippt das Ergebnis?</h3>
+      <p>Bei großen Mengen verteilen sich Fracht und Abwicklung auf mehr Stücke. Ab 4.072 Stück ist deshalb Shenzhen Connect am günstigsten.</p>
+    </figcaption>
+    <picture>
+      <source media="(max-width: 600px)" srcset="bilder/szenarien_schmal.png" width="726" height="898">
+      <img loading="lazy" src="bilder/szenarien.png" width="1426" height="1532" alt="Seite Szenarien: Liniendiagramm mit dem Einstandspreis je Stück für drei Lieferanten. Die Linien kreuzen sich, ab 4.072 Stück liegt Shenzhen Connect unten.">
+    </picture>
+  </figure>
+  <figure>
+    <figcaption>
+      <h3>Lohnt es sich, zusammen zu bestellen?</h3>
+      <p>Drei Artikel mit je 1.000 Stück, alle bei Shenzhen Connect: 786,97 € weniger, als jeden Artikel einzeln zu bestellen.</p>
+    </figcaption>
+    <picture>
+      <source media="(max-width: 600px)" srcset="bilder/sammelbestellung_schmal.png" width="726" height="666">
+      <img loading="lazy" src="bilder/sammelbestellung.png" width="1426" height="552" alt="Seite Sammelbestellung: Tabelle mit fünf Varianten. Die beste Verteilung kostet 23.809,03 €, jeder Artikel einzeln 24.596,00 €.">
+    </picture>
+  </figure>
+  <figure>
+    <figcaption>
+      <h3>Wie viel auf einmal?</h3>
+      <p>Bei 12.000 Kabeln im Jahr sind 9.435 Stück je Bestellung am günstigsten. Das reicht für 9,4 Monate, deshalb weist die App auch auf das Risiko im Lager hin.</p>
+    </figcaption>
+    <picture>
+      <source media="(max-width: 600px)" srcset="bilder/bestellmenge_schmal.png" width="726" height="758">
+      <img loading="lazy" src="bilder/bestellmenge.png" width="1426" height="1472" alt="Optimale Bestellmenge: Kurven mit den Kosten im Jahr für drei Lieferanten. Der tiefste Punkt liegt bei Shenzhen Connect und 9.435 Stück.">
+    </picture>
+  </figure>
+</section>
+
+<section>
+  <h2>So sind die Rechnungen geprüft</h2>
+  <ul>
+    <li><strong>Feste Kontrollwerte:</strong> Für die wichtigsten Rechnungen steht das richtige Ergebnis vorher fest. Weicht die App davon ab, schlägt ein Test fehl.</li>
+    <li><strong>Durchprobieren:</strong> Die optimale Bestellmenge und die Mengenbereiche werden mit jeder einzelnen Menge verglichen.</li>
+    <li><strong>Zweite Rechnung:</strong> Die Sammelbestellung wird mit einer getrennt geschriebenen Formel nachgerechnet, die Excel-Berichte mit LibreOffice.</li>
+    <li><strong>Bei jeder Änderung:</strong> Rund 400 Tests laufen automatisch auf GitHub. <a href="https://github.com/zeyfonim/lieferanten-cockpit/actions/workflows/tests.yml">Ergebnisse ansehen</a></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Technik</h2>
+  <p>Python, SQL mit SQLite, Streamlit, Plotly und pandas. Berichte als Excel und PDF mit openpyxl und fpdf2. Tests mit pytest, Codeprüfung mit ruff, beides über GitHub Actions.</p>
+</section>
+</main>
+
+<footer>
+  <h2>Entstehung</h2>
+  <p>Portfolio-Projekt eines Studierenden im Studiengang Digital Business. Idee, Thema und Produktentscheidungen stammen von mir. Spezifikation, Formeln, Kontrollwerte und Code sind mit Hilfe von Claude (KI-Assistent von Anthropic) entstanden.</p>
+  <p><a href="https://github.com/zeyfonim/lieferanten-cockpit">Code und Dokumentation auf GitHub</a></p>
+</footer>
+</body>
+</html>
